@@ -1,5 +1,9 @@
 # Spades Table
 
+**Play online: [Spades Table](https://spades-table.onrender.com)**
+
+Hosted on Render with the app and multiplayer server together. Open the link on your phone, iPad, or laptop to play locally or create an online room and invite friends.
+
 A React + Vite Spades game with local pass-and-play and online invite rooms. Online rooms use a Node.js WebSocket service; each remote player receives only their own hand. The room creator's browser coordinates the game, so online games are best for trusted groups and end if the host leaves.
 
 ## Run locally
