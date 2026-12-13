@@ -1,0 +1,59 @@
+# Spades Table
+
+A React + Vite Spades game with local pass-and-play and online invite rooms. Online rooms use a Node.js WebSocket service; each remote player receives only their own hand. The room creator's browser coordinates the game, so online games are best for trusted groups and end if the host leaves.
+
+## Run locally
+
+```sh
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. Select **Pass & play**, **Create online room**, or **Join a room**. The online room server and web app run together.
+
+## Deploy for free
+
+### One-service Render deployment
+
+The included `render.yaml` configures a free Render web service that serves both the app and room server:
+
+1. Push this project to a GitHub repository.
+2. In Render, choose **New → Blueprint** and connect the repository.
+3. Deploy the `spades-table` service. Render uses `npm ci && npm run build` and `npm start`.
+
+Render's free service has 750 instance hours per month and can sleep after 15 minutes without inbound traffic. Rooms live in memory, so a restart, sleep, or redeploy ends active rooms. See [Render's free-service limits](https://render.com/docs/free).
+
+### Vercel frontend + Render room server
+
+Vercel can host the frontend; the included `vercel.json` sets the Vite build and output directory. Since room state is currently held in one Node process, deploy the WebSocket server as a Render web service too:
+
+1. Deploy the `render.yaml` service and copy its `onrender.com` URL.
+2. In Vercel, import the same GitHub repository.
+3. Set the Vercel project environment variable `VITE_WS_URL` to `wss://YOUR-RENDER-SERVICE.onrender.com/ws`.
+4. Deploy the Vercel project. Keep the Render service running for online rooms.
+
+Vercel also offers WebSocket Functions in beta, but those need shared room storage and reconnect handling for this app. The separate Render service is the simpler free setup.
+
+For local production testing:
+
+```sh
+npm run build
+NODE_ENV=production npm start
+```
+
+## Game rules
+
+- Choose 2–15 players and 1–6 standard 52-card sets.
+- With 2–3 players, everyone scores individually. At 4 players, choose individual play or teams; 4-player games default to teams. At 5+ players, players alternate into two teams. Team names can be changed before dealing.
+- Choose the starting hand size; each following round adds one card up to the maximum equal hand size supported by the selected decks and player count.
+- Each player draws a card before the first deal. Highest rank draws first; suits break rank ties, and exact duplicate ties are decided randomly. Players can also skip the draw and choose a random starter.
+- In an online room, share the invite link or six-character room code. Each player joins from their own device and draws their own card to choose the starter.
+- Each player's table tag shows their current bid and sets won this round. Set history records the winner and ordered card plays for the current round, then resets; team set totals carry across rounds and reset for a new game.
+- In team games, the combined non-Nil bid is capped at the number of cards dealt to each player. Nil bids do not use the team's contract allowance.
+- The scoreboard shows bids, cumulative bags, completed scores, and a live score that stays at the completed total until the current round is scored. In team games, its Sets column counts wins across the current game and resets for a new game.
+- Non-Nil team bids and tricks are combined for the contract. Nil scores individually; Nil-bidder tricks do not count toward the contract and count as bags. Blind Nil is available when a team trails by at least 200 points and scores +200/-200.
+- Every 5 cumulative bags costs 50 points, per the house rule for this game.
+- Spades are trump and may be led on the first trick. Players must follow suit when able.
+- Higher spades win; otherwise the highest card of the led suit wins. Identical duplicate cards from multiple sets tie, and the later player in the trick takes it.
+- A successful team bid scores 10 points per contract trick plus 1 per overtrick; a failed bid loses 10 per bid trick. Nil scores +100/-100. Scores and bags carry over between rounds.
+- Use **Finish game** at any time to show final scores; if a round is unfinished, only completed rounds count. Games can also finish after the maximum-card round.
