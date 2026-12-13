@@ -328,12 +328,6 @@ input, select, .player-input, .team-name-row input { font-size: 1rem; }
 .confirm-modal { max-height: calc(100dvh - 40px); overflow-y: auto; }
 .toast { width: max-content; max-width: calc(100% - 32px); bottom: max(20px, env(safe-area-inset-bottom)); }
 
-/* Keep large groups readable instead of shrinking cards and seat labels. */
-.felt-table.many-players { height: auto; min-height: 430px; border-radius: 24px; padding: 20px; }
-.many-players .table-center { position: static; transform: none; margin-bottom: 16px; }
-.many-players .table-seats { position: relative; width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 16px 10px; }
-.many-players .player-seat { position: static; width: 100%; transform: none; }
-
 @media (max-width: 1100px) {
   main { width: calc(100% - 40px); }
   .setup-view { padding-top: 32px; gap: 24px; }
@@ -367,13 +361,49 @@ input, select, .player-input, .team-name-row input { font-size: 1rem; }
   .settings-grid { gap: 10px; }
   .setting-control { font-size: .8125rem; }
   .select-wrap select { padding-left: 8px; }
-  .felt-table.medium-group { height: auto; min-height: 380px; padding: 16px 10px; }
-  .medium-group .table-center { position: static; transform: none; margin-bottom: 16px; }
-  .medium-group .table-center strong { max-width: none; }
-  .medium-group .table-seats { position: relative; width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 6px; }
-  .medium-group .player-seat { position: static; width: 100%; transform: none; }
-  .medium-group .seat-name { max-width: 110px; }
+
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Group tables keep the hand close while every seat remains readable. */
+.seat-details { width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.seat-team { max-width: 100%; color: var(--green); font-size: .6875rem; overflow-wrap: anywhere; }
+.seat-team.team-1 { color: #c4b9ef; }
+.seat-number { color: var(--muted); font-weight: 400; }
+.group-table-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; }
+.group-table-heading > div { min-width: 0; }
+.group-table-heading strong { display: block; color: var(--green); overflow-wrap: anywhere; }
+.group-table-heading span { display: block; color: var(--muted); font-size: .8125rem; margin-top: 4px; }
+.group-table-heading button { flex-shrink: 0; }
+.felt-table.group-table { height: auto; min-height: 0; display: block; padding: 16px; border-radius: 18px; }
+.group-table .table-center { display: none; }
+.group-table .table-seats { position: relative; width: 100%; min-width: 0; justify-self: stretch; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-content: start; gap: 10px; max-height: min(480px, 48svh); min-height: 150px; overflow-y: auto; overscroll-behavior-y: contain; padding: 4px; scrollbar-gutter: stable; }
+.group-table .player-seat { position: relative; left: auto; top: auto; transform: none; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 56px; align-items: center; gap: 8px; padding: 10px; border: 1px solid rgba(194, 216, 184, .2); border-radius: 10px; background: #193328; }
+.group-table .player-seat.active { border-color: var(--green); background: #294a36; box-shadow: inset 3px 0 var(--green); }
+.group-table .seat-details { align-items: flex-start; }
+.group-table .seat-name { font-size: .875rem; white-space: normal; overflow-wrap: anywhere; padding: 0; border: 0; border-radius: 0; background: none; text-align: left; }
+.group-table .seat-tags { justify-content: flex-start; }
+.group-table .seat-tag { font-size: .6875rem; }
+.group-table .seat-card-slot, .group-table .played-card { width: 56px; height: 78px; }
+.seat-status { color: var(--muted); font-size: .6875rem; }
+.seat-status.current { color: var(--green); font-weight: 700; }
+.table-seats:focus-visible, .room-player-list:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.score-legend { color: var(--muted); border-bottom: 1px solid var(--line); }
+.room-player-list.large-lobby { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 420px; overflow-y: auto; padding: 4px; }
+.room-player-row { min-width: 0; flex-wrap: wrap; }
+.room-player-row > span:nth-child(2) { min-width: 70px; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .felt-table.group-table { padding: 8px; }
+  .group-table .table-seats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 2px; max-height: min(400px, 46svh); }
+  .group-table .player-seat { display: flex; flex-direction: column; padding: 8px 6px; gap: 6px; }
+  .group-table .seat-details { align-items: center; }
+  .group-table .seat-name { font-size: .8125rem; text-align: center; }
+  .group-table .seat-tags { justify-content: center; }
+  .group-table-heading { align-items: flex-start; }
+  .group-table-heading strong { font-size: .9375rem; }
+  .group-table-heading span { font-size: .75rem; }
+  .group-table .seat-card-slot, .group-table .played-card { width: 52px; height: 70px; }
+  .room-player-list.large-lobby { grid-template-columns: 1fr; max-height: 40svh; }
 }

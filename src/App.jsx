@@ -110,6 +110,7 @@ function App() {
   const [error, setError] = useState("");
   const [confirmEnd, setConfirmEnd] = useState(false);
   const socketRef = useRef(null);
+  const tableSeatsRef = useRef(null);
   const roomRef = useRef(null);
   const roomSetupRef = useRef(null);
   const remoteActionRef = useRef(null);
@@ -798,6 +799,16 @@ function App() {
             <aside className="score-card">
               <div className="card-title-row"><h2>Scoreboard</h2><span className="live-pill"><i /> {isGameEnd ? "FINAL" : "LIVE"}</span></div>
               <div className="score-round">{isGameEnd ? "FINAL SCORES" : game.teams.length ? `TEAM SCORES · ROUND ${roundNumber}` : `ROUND ${roundNumber} · ${game.roundCards} cards each`}</div>
+              <div className="score-legend">
+                <span>{game.teams.length ? "Team" : "Player"}</span>
+                <span title="Current bid">Bid</span>
+                <span title={game.teams.length ? "Sets won in the current game" : "Tricks taken this round"}>
+                  {game.teams.length ? "Sets" : "Tricks"}
+                </span>
+                <span title="Total bags accumulated">Bags</span>
+                <span title="Completed-round score">Score</span>
+                <span title="Completed score; updates when the round is scored">Live</span>
+              </div>
               <div className="score-list">
                 {scoreEntries.map((entry, index) => (
                   <div className={`score-row${entry.active ? " winner" : ""}`} key={`${entry.name}-${index}`}>
@@ -815,16 +826,6 @@ function App() {
                   </div>
                 ))}
               </div>
-              <div className="score-legend">
-                <span>{game.teams.length ? "Team" : "Player"}</span>
-                <span title="Current bid">Bid</span>
-                <span title={game.teams.length ? "Sets won in the current game" : "Tricks taken this round"}>
-                  {game.teams.length ? "Sets" : "Tricks"}
-                </span>
-                <span title="Total bags accumulated">Bags</span>
-                <span title="Completed-round score">Score</span>
-                <span title="Completed score; updates when the round is scored">Live</span>
-              </div>
               <div className="score-footnote">{game.endedEarly
                 ? "Game ended early. Final scores include completed rounds only."
                 : game.teams.length
@@ -836,7 +837,22 @@ function App() {
                 <span>{game.phase === "bidding" ? "BIDDING" : isRoundEnd || isGameEnd ? "ROUND COMPLETE" : `TRICK ${game.trickNumber} OF ${game.roundCards}`}</span>
                 <span className="trump-label"><span>♠</span> SPADES ARE TRUMP</span>
               </div>
-              <div className={`felt-table${game.players.length > 4 ? " medium-group" : ""}${game.players.length > 8 ? " many-players" : ""}`}>
+              {game.players.length > 4 && (
+                <div className="group-table-heading">
+                  <div aria-live="polite">
+                    <strong>{turnPlayer ? `${turnPlayer.name}'s turn` : winner ? `${winner.name} wins` : "Round complete"}</strong>
+                    <span>{game.players.length} players · {game.phase === "bidding"
+                      ? `${game.players.filter((player) => player.bid !== null).length} bids placed`
+                      : `${game.trick.length} cards played`} · Scroll to see every seat</span>
+                  </div>
+                  {turnPlayer && <button type="button" className="text-button" onClick={() => {
+                    const seats = tableSeatsRef.current;
+                    const activeSeat = seats?.querySelector(".player-seat.active");
+                    if (activeSeat) seats.scrollTo({ top: activeSeat.offsetTop - (seats.clientHeight - activeSeat.offsetHeight) / 2 });
+                  }}>Show turn</button>}
+                </div>
+              )}
+              <div className={`felt-table${game.players.length > 4 ? " group-table" : ""}`}>
                 <div className="table-glow" />
                 <div className="table-center">
                   <span>♠</span>
@@ -845,26 +861,37 @@ function App() {
                       : game.phase === "trickComplete" ? `${winner?.name} WINS`
                         : isGameEnd ? "FINAL SCORES" : "ROUND COMPLETE"}</strong>
                 </div>
-                <div className="table-seats" aria-label="Players seated around the table">
+                <div className="table-seats" ref={tableSeatsRef} role="region" tabIndex={game.players.length > 4 ? 0 : undefined} aria-label="Player seats in seating order; scroll to see all players">
                   {game.players.map((player, index) => {
-                    const played = game.trick.find((entry) => entry.playerIndex === index);
+                    const playIndex = game.trick.findIndex((entry) => entry.playerIndex === index);
+                    const played = game.trick[playIndex];
                     const isTurn = game.phase === "playing" && index === game.turn ||
                       game.phase === "bidding" && index === game.bidIndex;
                     return (
                       <div
                         key={index}
                         className={`player-seat${isTurn ? " active" : ""}`}
-                        style={getSeatPosition(index, game.players.length)}
+                        style={game.players.length <= 4 ? getSeatPosition(index, game.players.length) : undefined}
+                        aria-current={isTurn ? "true" : undefined}
                       >
-                        <span className="seat-name" title={player.name}>{player.name}</span>
-                        <span className="seat-tags" aria-label={`${player.name}: bid ${
-                          player.bid === null ? "not set" : player.bid === 0 ? "Nil" : player.bid
-                        }, sets won ${player.tricks}`}>
-                          <span className="seat-tag" title="Current round bid">
-                            Bid {player.bid === null ? "—" : player.bid === 0 ? "Nil" : player.bid}
+                        <div className="seat-details">
+                          <span className="seat-name" title={player.name}>{game.players.length > 4 && <b className="seat-number">{index + 1}. </b>}{player.name}{room?.seatIndex === index ? " (you)" : ""}</span>
+                          {game.teams.length > 0 && <span className={`seat-team team-${player.teamIndex}`}>{game.teams[player.teamIndex]?.name}</span>}
+                          <span className="seat-tags" aria-label={`${player.name}: bid ${
+                            player.bid === null ? "not set" : player.bid === 0 ? "Nil" : player.bid
+                          }, sets won ${player.tricks}`}>
+                            <span className="seat-tag" title="Current round bid">
+                              Bid {player.bid === null ? "—" : player.bid === 0 ? "Nil" : player.bid}
+                            </span>
+                            <span className="seat-tag" title="Sets won this round">{player.tricks} won</span>
                           </span>
-                          <span className="seat-tag" title="Sets won this round">{player.tricks} won</span>
-                        </span>
+                          {game.players.length > 4 && <span className={`seat-status${isTurn ? " current" : ""}`}>
+                            {isTurn ? "Turn to " + (game.phase === "bidding" ? "bid" : "play")
+                              : played ? `Played #${playIndex + 1}`
+                                : game.phase === "bidding" ? player.bid !== null ? "Bid placed" : "Waiting to bid"
+                                  : game.phase === "playing" ? "Waiting to play" : "Ready"}
+                          </span>}
+                        </div>
                         {played
                           ? <PlayedCard card={played.card} winner={game.trick.length === game.players.length && index === game.lastWinner} showDeck={game.deckCount > 1} />
                           : <span className="seat-card-slot" aria-label="Waiting for card">·</span>}
@@ -1111,7 +1138,7 @@ function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomS
               <button type="button" className="text-button" onClick={onCopyLink}>Copy invite link</button>
             </div>
           )}
-          <div className="room-player-list" aria-label="Room seats">
+          <div className={`room-player-list${playerCount > 4 ? " large-lobby" : ""}`} aria-label="Room seats" tabIndex={playerCount > 4 ? 0 : undefined}>
             {Array.from({ length: playerCount }, (_, index) => {
               const player = players[index];
               const card = room.draws?.[index];
@@ -1119,6 +1146,7 @@ function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomS
                 <div className="room-player-row" key={index}>
                   <span className="room-seat-number">{String(index + 1).padStart(2, "0")}</span>
                   <span>{player?.name ?? "Waiting for a player…"}</span>
+                  {room.settings.teamNames?.length > 0 && <span className={`seat-team team-${index % 2}`}>{room.settings.teamNames[index % 2]}</span>}
                   {index === room.seatIndex && <b>YOU</b>}
                   {card && <span className={`room-drawn-card${isRed(card.suit) ? " red" : ""}`}>{card.rank}{card.suit}</span>}
                 </div>
