@@ -55,9 +55,9 @@ NODE_ENV=production npm start
 - Each player's table tag shows their current bid and sets won this round. Set history records the winner and ordered card plays for the current round, then resets; team set totals carry across rounds and reset for a new game.
 - In team games, the combined non-Nil bid is capped at the number of cards dealt to each player. Nil bids do not use the team's contract allowance.
 - The scoreboard shows bids, cumulative bags, completed scores, and a live score that stays at the completed total until the current round is scored. In team games, its Sets column counts wins across the current game and resets for a new game.
-- Non-Nil team bids and tricks are combined for the contract. Nil scores individually; Nil-bidder tricks do not count toward the contract and count as bags. Blind Nil is available when a team trails by at least 200 points and scores +200/-200.
+- Non-Nil team bids and tricks are combined for the contract. Regular Nil (a bid of 0) scores 0 points; any tricks won count only as bags and do not count toward the team contract. Blind Nil is available when a team trails by at least 200 points and scores +200/-200.
 - Every 5 cumulative bags costs 50 points, per the house rule for this game.
 - Spades are trump and may be led on the first trick. Players must follow suit when able.
 - Higher spades win; otherwise the highest card of the led suit wins. Identical duplicate cards from multiple sets tie, and the later player in the trick takes it.
-- A successful team bid scores 10 points per contract trick plus 1 per overtrick; a failed bid loses 10 per bid trick. Nil scores +100/-100. Scores and bags carry over between rounds.
+- A successful team bid scores 10 points per contract trick plus 1 per overtrick; a failed bid loses 10 per bid trick. Regular Nil has no bonus or failure penalty; each trick won adds one bag and no points. The usual five-bag penalty still applies in both individual and team games. Scores and bags carry over between rounds.
 - Use **Finish game** at any time to show final scores; if a round is unfinished, only completed rounds count. Games can also finish after the maximum-card round.

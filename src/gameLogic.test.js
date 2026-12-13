@@ -36,13 +36,13 @@ test("bag tally stays cumulative after a five-bag penalty", () => {
   assert.equal(player.bags, 6);
 });
 
-test("team bags are shared and nil is scored individually", () => {
+test("team bags are shared and regular nil adds no bonus", () => {
   const result = scoreTeamRound([
     { name: "Bidder", teamIndex: 0, bid: 1, tricks: 2 },
     { name: "Nil", teamIndex: 0, bid: 0, tricks: 0 }
   ], [{ name: "Team", score: 0, bags: 4 }]);
 
-  assert.equal(result.teams[0].score, 61);
+  assert.equal(result.teams[0].score, -39);
   assert.equal(result.teams[0].bags, 5);
 });
 
@@ -52,7 +52,7 @@ test("nil tricks do not count toward the team contract and are added as bags", (
     { name: "Nil", teamIndex: 0, bid: 0, tricks: 1 }
   ], [{ name: "Team", score: 0, bags: 0 }]);
 
-  assert.equal(result.teams[0].score, -130);
+  assert.equal(result.teams[0].score, -30);
   assert.equal(result.teams[0].bags, 1);
 });
 
@@ -62,7 +62,7 @@ test("nil tricks count toward the cumulative five-bag penalty", () => {
     { name: "Nil", teamIndex: 0, bid: 0, tricks: 1 }
   ], [{ name: "Team", score: 0, bags: 4 }]);
 
-  assert.equal(result.teams[0].score, -140);
+  assert.equal(result.teams[0].score, -40);
   assert.equal(result.teams[0].bags, 5);
 });
 
@@ -199,4 +199,55 @@ test("players must follow the led suit when possible, but may play any suit othe
   assert.equal(canPlay({ suit: "♥" }, player, trick, "♥"), true);
   assert.equal(canPlay({ suit: "♠" }, player, trick, "♥"), false);
   assert.equal(canPlay({ suit: "♣" }, { hand: [{ suit: "♠" }] }, trick, "♥"), true);
+});
+
+
+test("regular nil scores zero and counts won tricks only as bags", () => {
+  for (const tricks of [0, 1, 4]) {
+    const [player] = scoreIndividualRound([{ name: "Nil", score: 20, bags: 0, bid: 0, tricks }]);
+    assert.equal(player.score, 20);
+    assert.equal(player.roundPoints, 0);
+    assert.equal(player.bags, tricks);
+  }
+});
+
+test("individual nil bags apply each five-bag penalty only once", () => {
+  const [first] = scoreIndividualRound([{ name: "Nil", score: 100, bags: 4, bid: 0, tricks: 1 }]);
+  assert.equal(first.score, 50);
+  assert.equal(first.bags, 5);
+  const [second] = scoreIndividualRound([{ ...first, tricks: 1 }]);
+  assert.equal(second.score, 50);
+  assert.equal(second.bags, 6);
+  const [third] = scoreIndividualRound([{ ...second, tricks: 9 }]);
+  assert.equal(third.score, -50);
+  assert.equal(third.bags, 15);
+});
+
+test("an all-nil team earns no points for tricks and shares their bags", () => {
+  const result = scoreTeamRound([
+    { name: "A", teamIndex: 0, bid: 0, tricks: 2 },
+    { name: "B", teamIndex: 0, bid: 0, tricks: 1 }
+  ], [{ name: "Team", score: 40, bags: 0 }]);
+  assert.equal(result.teams[0].score, 40);
+  assert.equal(result.teams[0].bags, 3);
+});
+
+test("regular nil and blind nil keep separate scoring rules on the same team", () => {
+  const result = scoreTeamRound([
+    { name: "Regular Nil", teamIndex: 0, bid: 0, tricks: 1 },
+    { name: "Blind Nil", teamIndex: 0, bid: 0, blindNil: true, tricks: 0 }
+  ], [{ name: "Team", score: 0, bags: 0 }]);
+  assert.equal(result.teams[0].score, 200);
+  assert.equal(result.teams[0].bags, 1);
+});
+
+test("nil bags show during play but their penalty applies only after scoring", () => {
+  const player = { name: "Nil", score: 80, bags: 4, bid: 0, tricks: 1 };
+  const game = { phase: "playing", turn: 0, teams: [], players: [player] };
+  const [live] = getScoreEntries(game);
+  assert.equal(live.bags, 5);
+  assert.equal(live.liveScore, 80);
+  const [completed] = getScoreEntries({ ...game, phase: "roundEnd", players: scoreIndividualRound([player]) });
+  assert.equal(completed.bags, 5);
+  assert.equal(completed.liveScore, 30);
 });

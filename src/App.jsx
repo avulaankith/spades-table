@@ -688,13 +688,13 @@ function App() {
                       </label>
                     ))}
                   </div>
-                  <p className="team-score-note">Non-Nil bids and tricks make the team contract. Nil scores separately; a Nil bidder’s tricks count as bags. Blind Nil is available when a team trails by 200 points.</p>
+                  <p className="team-score-note">Non-Nil bids and tricks make the team contract. Regular Nil scores 0 points; any sets won count only as bags. Blind Nil is available when a team trails by 200 points.</p>
                 </section>
               ) : (
                 <p className="mode-note">
                   {names.length === 4
-                    ? "Individual scoring selected. Teams can also be played with 4 players."
-                    : "Individual scoring for 2–3 players. Teams are available from 4 players."}
+                    ? "Individual scoring selected. Nil scores 0; sets won add bags only. Teams can also be played with 4 players."
+                    : "Individual scoring for 2–3 players. Nil scores 0; sets won add bags only. Teams are available from 4 players."}
                 </p>
               )}
               <div className="settings-grid">
@@ -829,8 +829,8 @@ function App() {
               <div className="score-footnote">{game.endedEarly
                 ? "Game ended early. Final scores include completed rounds only."
                 : game.teams.length
-                ? "Non-Nil tricks count toward the contract; Nil tricks count as bags. Every 5 bags costs 50 points. Live updates after the round is scored."
-                : "Bags accumulate across rounds; every 5 costs 50 points. Live updates after the round is scored."}</div>
+                ? "Non-Nil tricks count toward the contract. Regular Nil scores 0; sets won add bags only. Every 5 bags costs 50 points. Live updates after the round is scored."
+                : "Regular Nil scores 0; sets won add bags only. Every 5 cumulative bags costs 50 points. Live updates after the round is scored."}</div>
             </aside>
             <section className="table-area">
               <div className="table-meta">

@@ -1,8 +1,12 @@
 function individualRoundResult(player) {
   if (player.bid === null) return { points: null, bags: player.bags };
   if (player.bid === 0) {
-    const nilScore = player.blindNil ? 200 : 100;
-    return { points: player.tricks === 0 ? nilScore : -nilScore, bags: player.bags };
+    if (player.blindNil) {
+      return { points: player.tricks === 0 ? 200 : -200, bags: player.bags };
+    }
+    const bags = player.bags + player.tricks;
+    const bagPenalty = (Math.floor(bags / 5) - Math.floor(player.bags / 5)) * 50;
+    return { points: 0 - bagPenalty, bags };
   }
   if (player.tricks < player.bid) {
     return { points: -player.bid * 10, bags: player.bags };
@@ -23,8 +27,8 @@ function teamRoundResult(team, members) {
   const nilPlayers = members.filter((player) => player.bid === 0);
   const nilTricks = nilPlayers.reduce((total, player) => total + player.tricks, 0);
   const nilPoints = members.reduce((total, player) =>
-    total + (player.bid === 0
-      ? (player.tricks === 0 ? 1 : -1) * (player.blindNil ? 200 : 100)
+    total + (player.bid === 0 && player.blindNil
+      ? (player.tricks === 0 ? 1 : -1) * 200
       : 0), 0
   );
   let contractPoints = 0;
