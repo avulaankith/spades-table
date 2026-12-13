@@ -836,7 +836,7 @@ function App() {
                 <span>{game.phase === "bidding" ? "BIDDING" : isRoundEnd || isGameEnd ? "ROUND COMPLETE" : `TRICK ${game.trickNumber} OF ${game.roundCards}`}</span>
                 <span className="trump-label"><span>♠</span> SPADES ARE TRUMP</span>
               </div>
-              <div className="felt-table">
+              <div className={`felt-table${game.players.length > 4 ? " medium-group" : ""}${game.players.length > 8 ? " many-players" : ""}`}>
                 <div className="table-glow" />
                 <div className="table-center">
                   <span>♠</span>
@@ -853,7 +853,7 @@ function App() {
                     return (
                       <div
                         key={index}
-                        className={`player-seat${isTurn ? " active" : ""}${game.players.length > 8 ? " crowded" : ""}`}
+                        className={`player-seat${isTurn ? " active" : ""}`}
                         style={getSeatPosition(index, game.players.length)}
                       >
                         <span className="seat-name" title={player.name}>{player.name}</span>
@@ -935,6 +935,32 @@ function App() {
                   </div>
                 )}
               </section>
+              <div className="hand-section">
+                <div className="hand-heading"><span>{handPlayer.name.toUpperCase()}'S HAND</span><span>{hideHandForBlindChoice ? "HIDDEN FOR BLIND NIL" : (handPlayer.handCount ?? handPlayer.hand.length)} {(handPlayer.handCount ?? handPlayer.hand.length) === 1 ? "CARD" : "CARDS"}</span></div>
+                {handPlayer.hand.length > 4 && !hideHandForBlindChoice && <p className="hand-scroll-hint">Swipe or scroll sideways to see all your cards.</p>}
+                <div className="hand-cards" tabIndex={0} role="region" aria-label="Your cards, scroll horizontally">
+                  {hideHandForBlindChoice
+                    ? <span className="empty-hand">Choose blind nil or reveal your cards to bid normally.</span>
+                    : handPlayer.hand.length === 0
+                    ? <span className="empty-hand">{isRoundEnd || isGameEnd ? "All cards played this round." : room && handPlayer.handCount > 0 ? "Your cards are private to your seat." : "No cards in hand."}</span>
+                    : handPlayer.hand.map((card) => {
+                      const legal = game.phase === "playing" && isMyTurn && canPlay(card, handPlayer, game.trick, game.leadSuit);
+                      return (
+                        <button
+                          type="button"
+                          className={`playing-card${isRed(card.suit) ? " red" : ""}`}
+                          key={card.id}
+                          disabled={!legal}
+                          aria-label={`${card.rank} of ${suitName(card.suit)}${game.deckCount > 1 ? `, set ${card.deck + 1}` : ""}${legal ? "" : ", cannot play"}`}
+                          onClick={() => submitCard(card.id)}
+                        >
+                          <small>{card.rank}</small><strong>{card.rank}</strong><span className="suit">{card.suit}</span>
+                          {game.deckCount > 1 && <b className="deck-tag">#{card.deck + 1}</b>}
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
               <section className="trick-history" aria-labelledby="trick-history-title">
                 <div className="trick-history-heading">
                   <h2 id="trick-history-title">Set history</h2>
@@ -965,31 +991,6 @@ function App() {
                   </ol>
                   : <p className="trick-history-empty">Completed sets from this round will appear here in play order.</p>}
               </section>
-              <div className="hand-section">
-                <div className="hand-heading"><span>{handPlayer.name.toUpperCase()}'S HAND</span><span>{hideHandForBlindChoice ? "HIDDEN FOR BLIND NIL" : (handPlayer.handCount ?? handPlayer.hand.length)} {(handPlayer.handCount ?? handPlayer.hand.length) === 1 ? "CARD" : "CARDS"}</span></div>
-                <div className="hand-cards">
-                  {hideHandForBlindChoice
-                    ? <span className="empty-hand">Choose blind nil or reveal your cards to bid normally.</span>
-                    : handPlayer.hand.length === 0
-                    ? <span className="empty-hand">{isRoundEnd || isGameEnd ? "All cards played this round." : room && handPlayer.handCount > 0 ? "Your cards are private to your seat." : "No cards in hand."}</span>
-                    : handPlayer.hand.map((card) => {
-                      const legal = game.phase === "playing" && isMyTurn && canPlay(card, handPlayer, game.trick, game.leadSuit);
-                      return (
-                        <button
-                          type="button"
-                          className={`playing-card${isRed(card.suit) ? " red" : ""}`}
-                          key={card.id}
-                          disabled={!legal}
-                          aria-label={`${card.rank} of ${suitName(card.suit)}${game.deckCount > 1 ? `, set ${card.deck + 1}` : ""}${legal ? "" : ", cannot play"}`}
-                          onClick={() => submitCard(card.id)}
-                        >
-                          <small>{card.rank}</small><strong>{card.rank}</strong><span className="suit">{card.suit}</span>
-                          {game.deckCount > 1 && <b className="deck-tag">#{card.deck + 1}</b>}
-                        </button>
-                      );
-                    })}
-                </div>
-              </div>
             </section>
           </div>
         </section>
