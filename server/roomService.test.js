@@ -23,7 +23,7 @@ function createTwoPlayerRoom(service, host, guest) {
   return code;
 }
 
-test("rooms accept only even player counts between two and fourteen", () => {
+test("rooms accept two, three, four and larger even player counts up to fourteen", () => {
   for (let playerCount = 0; playerCount <= 16; playerCount += 1) {
     const service = createRoomService();
     const host = createSocket();
@@ -32,7 +32,7 @@ test("rooms accept only even player counts between two and fourteen", () => {
       hostName: "Host",
       settings: { playerCount, deckCount: 1, startingCards: 3, teamNames: [] }
     });
-    const valid = playerCount >= 2 && playerCount <= 14 && playerCount % 2 === 0;
+    const valid = [2, 3, 4, 6, 8, 10, 12, 14].includes(playerCount);
     assert.equal(host.messages.at(-1).type, valid ? "roomState" : "error", `Player count: ${playerCount}`);
   }
 });

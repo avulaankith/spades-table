@@ -104,8 +104,8 @@ export function createRoomService() {
       ? settings.teamNames.map(safeName).filter(Boolean).slice(0, 2)
       : [];
     if (!hostName) return fail(socket, "Enter your name before creating a room.");
-    if (!Number.isInteger(playerCount) || playerCount < 2 || playerCount > 14 || playerCount % 2 !== 0) {
-      return fail(socket, "Choose an even number of player seats from 2 to 14.");
+    if (!Number.isInteger(playerCount) || playerCount < 2 || playerCount > 14 || (playerCount !== 3 && playerCount % 2 !== 0)) {
+      return fail(socket, "Choose 2, 3, 4, 6, 8, 10, 12, or 14 player seats.");
     }
     if (!Number.isInteger(deckCount) || deckCount < 1 || deckCount > 6 ||
         !Number.isInteger(startingCards) || startingCards < 1 || startingCards > maxCards) {

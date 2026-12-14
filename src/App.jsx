@@ -11,7 +11,7 @@ import {
 const SUITS = ["♣", "♦", "♥", "♠"];
 const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
 const DEFAULT_NAMES = ["You", "Alex", "Jordan", "Sam", "Taylor", "Morgan", "Riley", "Casey"];
-const MAX_PLAYERS = 14;
+const PLAYER_COUNTS = [2, 3, 4, 6, 8, 10, 12, 14];
 
 function normalizeRoomCode(value) {
   const inviteCode = value.match(/[?&]room=([^&#\s]+)/i)?.[1];
@@ -603,7 +603,7 @@ function App() {
               ) : (
                 <>
               <div className="players-heading">
-                <label>Players <span className="subtle">(even numbers, 2–14)</span></label>
+                <label>Players <span className="subtle">(2, 3, 4, then even numbers to 14)</span></label>
                 <span className="subtle">{names.length} {names.length === 1 ? "player" : "players"}</span>
               </div>
                   <label className="setting-control">
@@ -615,7 +615,7 @@ function App() {
                           current[index] ?? DEFAULT_NAMES[index] ?? `Player ${index + 1}`
                         ));
                       }}>
-                        {Array.from({ length: MAX_PLAYERS / 2 }, (_, index) => (index + 1) * 2).map((count) => (
+                        {PLAYER_COUNTS.map((count) => (
                           <option value={count} key={count}>{count} players{count === 2 && playMode === "create" ? " · you + 1 friend" : ""}</option>
                         ))}
                       </select>
@@ -690,7 +690,7 @@ function App() {
                 <p className="mode-note">
                   {names.length === 4
                     ? "Individual scoring selected. Nil scores 0; sets won add bags only. Teams can also be played with 4 players."
-                    : "Individual scoring for 2 players. Nil scores 0; sets won add bags only. Teams are available from 4 players."}
+                    : "Individual scoring for 2–3 players. Nil scores 0; sets won add bags only. Teams are available from 4 players."}
                 </p>
               )}
               <div className="settings-grid">
