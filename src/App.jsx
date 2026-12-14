@@ -99,7 +99,7 @@ function App() {
   const [deckCount, setDeckCount] = useState(1);
   const [startingCards, setStartingCards] = useState(3);
   const [teamNames, setTeamNames] = useState(["Team 1", "Team 2"]);
-  const [fourPlayerMode, setFourPlayerMode] = useState("teams");
+  const [scoringMode, setScoringMode] = useState("teams");
   const [playMode, setPlayMode] = useState(initialRoomCode ? "join" : "local");
   const [joinCode, setJoinCode] = useState(normalizeRoomCode(initialRoomCode));
   const [joinName, setJoinName] = useState("");
@@ -126,7 +126,7 @@ function App() {
   }, [game, room?.isHost]);
 
   const maxCards = Math.floor((52 * deckCount) / names.length);
-  const teamMode = names.length >= 5 || names.length === 4 && fourPlayerMode === "teams";
+  const teamMode = names.length >= 4 && scoringMode === "teams";
 
   useEffect(() => {
     setStartingCards((current) => Math.min(current, maxCards));
@@ -640,24 +640,24 @@ function App() {
                   </div>
                 ))}
               </div>
-              {names.length === 4 && (
+              {names.length >= 4 && (
                 <fieldset className="mode-choice">
-                  <legend>4-player game mode</legend>
+                  <legend>Scoring mode</legend>
                   <label>
                     <input
                       type="radio"
-                      name="four-player-mode"
-                      checked={fourPlayerMode === "teams"}
-                      onChange={() => setFourPlayerMode("teams")}
+                      name="scoring-mode"
+                      checked={scoringMode === "teams"}
+                      onChange={() => setScoringMode("teams")}
                     />
                     <span>Alternating teams</span>
                   </label>
                   <label>
                     <input
                       type="radio"
-                      name="four-player-mode"
-                      checked={fourPlayerMode === "individual"}
-                      onChange={() => setFourPlayerMode("individual")}
+                      name="scoring-mode"
+                      checked={scoringMode === "individual"}
+                      onChange={() => setScoringMode("individual")}
                     />
                     <span>Individual</span>
                   </label>
@@ -688,8 +688,8 @@ function App() {
                 </section>
               ) : (
                 <p className="mode-note">
-                  {names.length === 4
-                    ? "Individual scoring selected. Nil scores 0; sets won add bags only. Teams can also be played with 4 players."
+                  {names.length >= 4
+                    ? "Individual scoring selected. Nil scores 0; sets won add bags only. Teams are also available for this player count."
                     : "Individual scoring for 2–3 players. Nil scores 0; sets won add bags only. Teams are available from 4 players."}
                 </p>
               )}
