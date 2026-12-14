@@ -23,6 +23,20 @@ function createTwoPlayerRoom(service, host, guest) {
   return code;
 }
 
+test("rooms accept only even player counts between two and fourteen", () => {
+  for (let playerCount = 0; playerCount <= 16; playerCount += 1) {
+    const service = createRoomService();
+    const host = createSocket();
+    service.handleMessage(host, {
+      type: "createRoom",
+      hostName: "Host",
+      settings: { playerCount, deckCount: 1, startingCards: 3, teamNames: [] }
+    });
+    const valid = playerCount >= 2 && playerCount <= 14 && playerCount % 2 === 0;
+    assert.equal(host.messages.at(-1).type, valid ? "roomState" : "error", `Player count: ${playerCount}`);
+  }
+});
+
 test("a host can create an invite before a friend joins and start with exactly two players", () => {
   const service = createRoomService();
   const host = createSocket();

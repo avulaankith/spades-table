@@ -49,8 +49,8 @@ NODE_ENV=production npm start
 
 ## Game rules
 
-- Choose 2–15 players and 1–6 standard 52-card sets.
-- With 2–3 players, everyone scores individually. At 4 players, choose individual play or teams; 4-player games default to teams. At 5+ players, players alternate into two teams. Team names can be changed before dealing.
+- Choose 2, 4, 6, 8, 10, 12, or 14 players and 1–6 standard 52-card sets.
+- With 2 players, everyone scores individually. At 4 players, choose individual play or teams; 4-player games default to teams. At 6+ players, players alternate into two teams. Team names can be changed before dealing.
 - Choose the starting hand size; each following round adds one card up to the maximum equal hand size supported by the selected decks and player count.
 - Each player draws a card before the first deal. Highest rank draws first; suits break rank ties, and exact duplicate ties are decided randomly. Players can also skip the draw and choose a random starter.
 - In an online room, share the invite link or six-character room code. Each player joins from their own device and draws their own card to choose the starter.

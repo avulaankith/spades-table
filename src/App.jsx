@@ -11,7 +11,7 @@ import {
 const SUITS = ["♣", "♦", "♥", "♠"];
 const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
 const DEFAULT_NAMES = ["You", "Alex", "Jordan", "Sam", "Taylor", "Morgan", "Riley", "Casey"];
-const MAX_PLAYERS = 15;
+const MAX_PLAYERS = 14;
 
 function normalizeRoomCode(value) {
   const inviteCode = value.match(/[?&]room=([^&#\s]+)/i)?.[1];
@@ -158,10 +158,6 @@ function App() {
 
   function updateName(index, value) {
     setNames((current) => current.map((name, i) => i === index ? value : name));
-  }
-
-  function removePlayer(index) {
-    setNames((current) => current.filter((_, i) => i !== index));
   }
 
   function startGame() {
@@ -607,13 +603,11 @@ function App() {
               ) : (
                 <>
               <div className="players-heading">
-                <label>Players <span className="subtle">(2–15)</span></label>
+                <label>Players <span className="subtle">(even numbers, 2–14)</span></label>
                 <span className="subtle">{names.length} {names.length === 1 ? "player" : "players"}</span>
               </div>
-              {playMode === "create" && (
-                <>
                   <label className="setting-control">
-                    <span>Total players, including you</span>
+                    <span>{playMode === "create" ? "Total players, including you" : "Number of players"}</span>
                     <span className="select-wrap">
                       <select value={names.length} onChange={(event) => {
                         const count = Number(event.target.value);
@@ -621,15 +615,15 @@ function App() {
                           current[index] ?? DEFAULT_NAMES[index] ?? `Player ${index + 1}`
                         ));
                       }}>
-                        {Array.from({ length: MAX_PLAYERS - 1 }, (_, index) => index + 2).map((count) => (
-                          <option value={count} key={count}>{count} players{count === 2 ? " · you + 1 friend" : ""}</option>
+                        {Array.from({ length: MAX_PLAYERS / 2 }, (_, index) => (index + 1) * 2).map((count) => (
+                          <option value={count} key={count}>{count} players{count === 2 && playMode === "create" ? " · you + 1 friend" : ""}</option>
                         ))}
                       </select>
                       <span className="select-arrow">⌄</span>
                     </span>
                   </label>
+              {playMode === "create" && (
                   <p className="mode-note">Enter your name, then create the room to get an invite link. {names.length === 2 ? "Invite one friend to play together." : `Invite ${names.length - 1} friends to fill the remaining seats.`}</p>
-                </>
               )}
               <div className="player-list">
                 {(playMode === "create" ? names.slice(0, 1) : names).map((name, index) => (
@@ -643,25 +637,9 @@ function App() {
                       onChange={(event) => updateName(index, event.target.value)}
                     />
                     {teamMode && <span className={`team-assignment team-${index % 2}`}>{teamNames[index % 2]}</span>}
-                    {playMode !== "create" && names.length > 2 && (
-                      <button
-                        type="button"
-                        className="remove-player"
-                        aria-label={`Remove player ${index + 1}`}
-                        onClick={() => removePlayer(index)}
-                      >×</button>
-                    )}
                   </div>
                 ))}
               </div>
-              {playMode !== "create" && <button
-                type="button"
-                className="add-player"
-                disabled={names.length >= MAX_PLAYERS}
-                onClick={() => setNames((current) => current.length < MAX_PLAYERS
-                  ? [...current, DEFAULT_NAMES[current.length] || `Player ${current.length + 1}`]
-                  : current)}
-              ><span>＋</span> Add a player</button>}
               {names.length === 4 && (
                 <fieldset className="mode-choice">
                   <legend>4-player game mode</legend>
@@ -712,7 +690,7 @@ function App() {
                 <p className="mode-note">
                   {names.length === 4
                     ? "Individual scoring selected. Nil scores 0; sets won add bags only. Teams can also be played with 4 players."
-                    : "Individual scoring for 2–3 players. Nil scores 0; sets won add bags only. Teams are available from 4 players."}
+                    : "Individual scoring for 2 players. Nil scores 0; sets won add bags only. Teams are available from 4 players."}
                 </p>
               )}
               <div className="settings-grid">
