@@ -23,6 +23,31 @@ function createTwoPlayerRoom(service, host, guest) {
   return code;
 }
 
+test("a host can create an invite before a friend joins and start with exactly two players", () => {
+  const service = createRoomService();
+  const host = createSocket();
+  const guest = createSocket();
+  service.handleMessage(host, {
+    type: "createRoom",
+    hostName: "Host",
+    settings: { playerCount: 2, deckCount: 1, startingCards: 3, teamNames: [] }
+  });
+  const { room } = host.messages.at(-1);
+  assert.match(room.code, /^[A-Z2-9]{6}$/);
+  assert.equal(room.status, "lobby");
+  assert.deepEqual(room.players, [{ name: "Host", connected: true }, null]);
+
+  service.handleMessage(host, { type: "randomStarter" });
+  assert.equal(host.messages.at(-1).type, "error");
+  service.handleMessage(guest, { type: "joinRoom", code: room.code, name: "Friend" });
+  assert.equal(guest.messages.at(-1).room.players.filter(Boolean).length, 2);
+  service.handleMessage(host, { type: "randomStarter" });
+  const starter = host.messages.at(-1);
+  assert.equal(starter.type, "starterSelected");
+  assert.ok([0, 1].includes(starter.starterIndex));
+  assert.deepEqual(guest.messages.at(-1), starter);
+});
+
 test("online snapshots keep each player's hand private", () => {
   const service = createRoomService();
   const host = createSocket();

@@ -15,6 +15,8 @@ npm run dev
 
 Open `http://localhost:5173`. Select **Pass & play**, **Create online room**, or **Join a room**. The online room server and web app run together.
 
+To play with one friend, select **Create online room**, leave **Total players, including you** at **2**, enter your name, and create the room. Copy the invite link and share it with your friend. Once they join, choose either starter method to begin. No guest name is needed before creating the room.
+
 ## Deploy for free
 
 ### One-service Render deployment

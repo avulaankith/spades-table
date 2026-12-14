@@ -95,7 +95,7 @@ function getRoundPlan(startingCards, maxCards) {
 
 function App() {
   const initialRoomCode = new URLSearchParams(window.location.search).get("room") ?? "";
-  const [names, setNames] = useState(DEFAULT_NAMES.slice(0, 4));
+  const [names, setNames] = useState(DEFAULT_NAMES.slice(0, 2));
   const [deckCount, setDeckCount] = useState(1);
   const [startingCards, setStartingCards] = useState(3);
   const [teamNames, setTeamNames] = useState(["Team 1", "Team 2"]);
@@ -611,21 +611,39 @@ function App() {
                 <span className="subtle">{names.length} {names.length === 1 ? "player" : "players"}</span>
               </div>
               {playMode === "create" && (
-                <p className="mode-note">Your name is player 1. Friends will fill the other seats using your invite link.</p>
+                <>
+                  <label className="setting-control">
+                    <span>Total players, including you</span>
+                    <span className="select-wrap">
+                      <select value={names.length} onChange={(event) => {
+                        const count = Number(event.target.value);
+                        setNames((current) => Array.from({ length: count }, (_, index) =>
+                          current[index] ?? DEFAULT_NAMES[index] ?? `Player ${index + 1}`
+                        ));
+                      }}>
+                        {Array.from({ length: MAX_PLAYERS - 1 }, (_, index) => index + 2).map((count) => (
+                          <option value={count} key={count}>{count} players{count === 2 ? " · you + 1 friend" : ""}</option>
+                        ))}
+                      </select>
+                      <span className="select-arrow">⌄</span>
+                    </span>
+                  </label>
+                  <p className="mode-note">Enter your name, then create the room to get an invite link. {names.length === 2 ? "Invite one friend to play together." : `Invite ${names.length - 1} friends to fill the remaining seats.`}</p>
+                </>
               )}
               <div className="player-list">
-                {names.map((name, index) => (
+                {(playMode === "create" ? names.slice(0, 1) : names).map((name, index) => (
                   <div className="player-input-wrap" key={index}>
                     <span className="player-number">{String(index + 1).padStart(2, "0")}</span>
                     <input
                       className="player-input"
                       maxLength={18}
-                      aria-label={`Player ${index + 1} name`}
+                      aria-label={playMode === "create" ? "Your name" : `Player ${index + 1} name`}
                       value={name}
                       onChange={(event) => updateName(index, event.target.value)}
                     />
                     {teamMode && <span className={`team-assignment team-${index % 2}`}>{teamNames[index % 2]}</span>}
-                    {names.length > 2 && (
+                    {playMode !== "create" && names.length > 2 && (
                       <button
                         type="button"
                         className="remove-player"
@@ -636,14 +654,14 @@ function App() {
                   </div>
                 ))}
               </div>
-              <button
+              {playMode !== "create" && <button
                 type="button"
                 className="add-player"
                 disabled={names.length >= MAX_PLAYERS}
                 onClick={() => setNames((current) => current.length < MAX_PLAYERS
                   ? [...current, DEFAULT_NAMES[current.length] || `Player ${current.length + 1}`]
                   : current)}
-              ><span>＋</span> Add a player</button>
+              ><span>＋</span> Add a player</button>}
               {names.length === 4 && (
                 <fieldset className="mode-choice">
                   <legend>4-player game mode</legend>
