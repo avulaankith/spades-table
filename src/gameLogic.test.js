@@ -10,6 +10,41 @@ import {
   winningPlayer
 } from "./gameLogic.js";
 
+test("individual bags carry forward without adding points to negative or positive scores", () => {
+  for (const score of [-30, 30]) {
+    const [first] = scoreIndividualRound([{
+      name: "Player", score, bags: 0, bid: 2, tricks: 4
+    }]);
+    assert.equal(first.score, score + 20);
+    assert.equal(first.roundPoints, 20);
+    assert.equal(first.bags, 2);
+
+    const [second] = scoreIndividualRound([{ ...first, bid: 1, tricks: 2 }]);
+    assert.equal(second.score, score + 30);
+    assert.equal(second.bags, 3);
+  }
+});
+
+test("team bags carry forward without adding points to negative or positive scores", () => {
+  for (const score of [-30, 30]) {
+    const players = [
+      { name: "A", teamIndex: 0, bid: 1, tricks: 2 },
+      { name: "B", teamIndex: 0, bid: 1, tricks: 2 }
+    ];
+    const first = scoreTeamRound(players, [{ name: "Team", score, bags: 0 }]);
+    assert.equal(first.teams[0].score, score + 20);
+    assert.equal(first.teams[0].bags, 2);
+
+    const second = scoreTeamRound(players, first.teams);
+    assert.equal(second.teams[0].score, score + 40);
+    assert.equal(second.teams[0].bags, 4);
+
+    const third = scoreTeamRound(players, second.teams);
+    assert.equal(third.teams[0].score, score + 60 - 50);
+    assert.equal(third.teams[0].bags, 6);
+  }
+});
+
 test("individual overtricks trigger a 50-point penalty at five bags", () => {
   const [player] = scoreIndividualRound([{
     name: "Player",
@@ -19,7 +54,7 @@ test("individual overtricks trigger a 50-point penalty at five bags", () => {
     tricks: 2
   }]);
 
-  assert.equal(player.score, -39);
+  assert.equal(player.score, -40);
   assert.equal(player.bags, 5);
 });
 
@@ -32,7 +67,7 @@ test("bag tally stays cumulative after a five-bag penalty", () => {
     tricks: 2
   }]);
 
-  assert.equal(player.score, -39);
+  assert.equal(player.score, -40);
   assert.equal(player.bags, 6);
 });
 
@@ -42,7 +77,7 @@ test("team bags are shared and regular nil adds no bonus", () => {
     { name: "Nil", teamIndex: 0, bid: 0, tricks: 0 }
   ], [{ name: "Team", score: 0, bags: 4 }]);
 
-  assert.equal(result.teams[0].score, -39);
+  assert.equal(result.teams[0].score, -40);
   assert.equal(result.teams[0].bags, 5);
 });
 

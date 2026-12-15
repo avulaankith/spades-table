@@ -14,7 +14,7 @@ function individualRoundResult(player) {
   const overtricks = player.tricks - player.bid;
   const accumulatedBags = player.bags + overtricks;
   return {
-    points: player.bid * 10 + overtricks -
+    points: player.bid * 10 -
       (Math.floor(accumulatedBags / 5) - Math.floor(player.bags / 5)) * 50,
     bags: accumulatedBags
   };
@@ -35,7 +35,7 @@ function teamRoundResult(team, members) {
   let contractOvertricks = 0;
   if (bid > 0 && tricks >= bid) {
     contractOvertricks = tricks - bid;
-    contractPoints = bid * 10 + contractOvertricks;
+    contractPoints = bid * 10;
   } else if (bid > 0) {
     contractPoints = -bid * 10;
   }

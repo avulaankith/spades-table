@@ -61,5 +61,5 @@ NODE_ENV=production npm start
 - Every 5 cumulative bags costs 50 points, per the house rule for this game.
 - Spades are trump and may be led on the first trick. Players must follow suit when able.
 - Higher spades win; otherwise the highest card of the led suit wins. Identical duplicate cards from multiple sets tie, and the later player in the trick takes it.
-- A successful team bid scores 10 points per contract trick plus 1 per overtrick; a failed bid loses 10 per bid trick. Regular Nil has no bonus or failure penalty; each trick won adds one bag and no points. The usual five-bag penalty still applies in both individual and team games. Scores and bags carry over between rounds.
+- In both individual and team games, a successful bid scores 10 points per contract trick; overtricks add bags only, with no points. A failed bid loses 10 per bid trick. Regular Nil has no bonus or failure penalty; each trick won adds one bag and no points. The usual five-bag penalty still applies in both individual and team games. Scores and bags carry over between rounds.
 - Use **Finish game** at any time to show final scores; if a round is unfinished, only completed rounds count. Games can also finish after the maximum-card round.
