@@ -407,3 +407,16 @@ input, select, .player-input, .team-name-row input { font-size: 1rem; }
   .group-table .seat-card-slot, .group-table .played-card { width: 52px; height: 70px; }
   .room-player-list.large-lobby { grid-template-columns: 1fr; max-height: 40svh; }
 }
+
+.round-scores { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
+.round-scores h3 { margin: 0 0 8px; font-size: 1rem; }
+.round-scores p { color: #a4afa6; font-size: .8125rem; line-height: 1.5; }
+.round-scores details { border-top: 1px solid var(--line); padding: 10px 0; }
+.round-scores summary { cursor: pointer; font-size: .875rem; }
+.round-scores-scroll { overflow-x: auto; margin-top: 10px; }
+.round-scores table { width: 100%; border-collapse: collapse; font-size: .75rem; font-variant-numeric: tabular-nums; }
+.round-scores th, .round-scores td { padding: 8px 6px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.round-scores th:first-child { text-align: left; white-space: normal; min-width: 65px; overflow-wrap: anywhere; }
+.round-scores thead th, .round-scores small { color: #a4afa6; }
+.round-gain { color: #a8d6a4; }
+.round-loss { color: #f3aaa1; }

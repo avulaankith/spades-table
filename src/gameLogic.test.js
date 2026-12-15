@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   canPlay,
+  completeRound,
   createTrickHistoryEntry,
   getScoreEntries,
   getMaxBidForPlayer,
@@ -9,6 +10,38 @@ import {
   scoreTeamRound,
   winningPlayer
 } from "./gameLogic.js";
+
+test("round history captures score changes and bags once per completed round", () => {
+  const game = {
+    phase: "trickComplete", roundIndex: 1, roundCards: 4, teams: [],
+    players: [{ name: "A", score: -30, bags: 0, bid: 2, tricks: 4 }]
+  };
+  const first = completeRound(game);
+  assert.deepEqual(first.scoreHistory, [{ roundNumber: 1, cards: 4, entries: [{
+    name: "A", previousScore: -30, points: 20, score: -10, bagsAdded: 2, bags: 2
+  }] }]);
+  assert.equal(completeRound(first), first);
+  assert.equal(game.scoreHistory, undefined);
+  const next = completeRound({ ...first, phase: "trickComplete", roundIndex: 2, roundCards: 5,
+    players: [{ ...first.players[0], bid: 2, tricks: 5 }] });
+  assert.equal(next.scoreHistory.length, 2);
+  assert.deepEqual(next.scoreHistory[0], first.scoreHistory[0]);
+  assert.deepEqual(next.scoreHistory[1].entries[0], {
+    name: "A", previousScore: -10, points: -30, score: -40, bagsAdded: 3, bags: 5
+  });
+});
+
+test("team round history records shared totals and survives serialization", () => {
+  const result = completeRound({
+    phase: "trickComplete", roundIndex: 3, roundCards: 4,
+    teams: [{ name: "Team", score: 10, bags: 4 }],
+    players: [{ name: "A", teamIndex: 0, bid: 1, tricks: 2 },
+      { name: "B", teamIndex: 0, bid: 0, tricks: 0 }]
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(result)).scoreHistory[0].entries, [{
+    name: "Team", previousScore: 10, points: -40, score: -30, bagsAdded: 1, bags: 5
+  }]);
+});
 
 test("individual bags carry forward without adding points to negative or positive scores", () => {
   for (const score of [-30, 30]) {

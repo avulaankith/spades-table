@@ -59,6 +59,7 @@ NODE_ENV=production npm start
 - The scoreboard shows bids, cumulative bags, completed scores, and a live score that stays at the completed total until the current round is scored. In team games, its Sets column counts wins across the current game and resets for a new game.
 - Non-Nil team bids and tricks are combined for the contract. Regular Nil (a bid of 0) scores 0 points; any tricks won count only as bags and do not count toward the team contract. Blind Nil is available when a team trails by at least 200 points and scores +200/-200.
 - Every 5 cumulative bags costs 50 points, per the house rule for this game.
+- The scoreboard's Round scores section records each completed round: previous score, points gained or lost (including penalties), new total, and cumulative bags with that round's additions. Expand older rounds to compare changes. History is shared with online players and restored on reconnect; a new game starts fresh.
 - Spades are trump and may be led on the first trick. Players must follow suit when able.
 - Higher spades win; otherwise the highest card of the led suit wins. Identical duplicate cards from multiple sets tie, and the later player in the trick takes it.
 - In both individual and team games, a successful bid scores 10 points per contract trick; overtricks add bags only, with no points. A failed bid loses 10 per bid trick. Regular Nil has no bonus or failure penalty; each trick won adds one bag and no points. The usual five-bag penalty still applies in both individual and team games. Scores and bags carry over between rounds.

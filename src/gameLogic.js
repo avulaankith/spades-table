@@ -65,6 +65,28 @@ export function scoreTeamRound(players, teams) {
   return { players, teams: scoredTeams };
 }
 
+export function completeRound(game) {
+  if (game.phase !== "trickComplete") return game;
+  const scored = game.teams.length
+    ? scoreTeamRound(game.players, game.teams)
+    : { players: scoreIndividualRound(game.players), teams: game.teams };
+  const before = game.teams.length ? game.teams : game.players;
+  const after = game.teams.length ? scored.teams : scored.players;
+  const round = {
+    roundNumber: game.roundIndex,
+    cards: game.roundCards,
+    entries: after.map((entry, index) => ({
+      name: entry.name,
+      previousScore: before[index].score,
+      points: entry.score - before[index].score,
+      score: entry.score,
+      bagsAdded: entry.bags - before[index].bags,
+      bags: entry.bags
+    }))
+  };
+  return { ...game, ...scored, phase: "roundEnd", scoreHistory: [...(game.scoreHistory ?? []), round] };
+}
+
 export function canPlay(card, player, trick, leadSuit) {
   if (trick.length === 0 || !leadSuit) return true;
   const hasLeadSuit = player.hand.some((held) => held.suit === leadSuit);

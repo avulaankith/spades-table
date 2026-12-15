@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import {
   canPlay,
+  completeRound,
   createTrickHistoryEntry,
   getScoreEntries,
-  getMaxBidForPlayer,
-  scoreIndividualRound,
-  scoreTeamRound
+  getMaxBidForPlayer
 } from "./gameLogic.js";
 
 import { readRoomSession, saveRoomSession } from "./roomSession.js";
@@ -81,7 +80,8 @@ function freshGame(names, deckCount, teamNames = [], startingCards = 3, firstPla
     deckCount,
     maxCards,
     firstPlayer,
-    teams
+    teams,
+    scoreHistory: []
   };
 }
 
@@ -172,10 +172,7 @@ function App() {
       setGame((current) => {
         if (!current || current.phase !== "trickComplete") return current;
         if (current.players.every((player) => player.hand.length === 0)) {
-          const scored = current.teams.length
-            ? scoreTeamRound(current.players, current.teams)
-            : { players: scoreIndividualRound(current.players), teams: current.teams };
-          return { ...current, ...scored, phase: "roundEnd" };
+          return completeRound(current);
         }
         return {
           ...current,
@@ -930,6 +927,30 @@ function App() {
                 : game.teams.length
                 ? "Non-Nil tricks count toward the contract. Regular Nil scores 0; sets won add bags only. Every 5 bags costs 50 points. Live updates after the round is scored."
                 : "Regular Nil scores 0; sets won add bags only. Every 5 cumulative bags costs 50 points. Live updates after the round is scored."}</div>
+              <section className="round-scores" aria-label="Round score history">
+                <h3>Round scores</h3>
+                <p>Change includes penalties. Bags carry separately.</p>
+                {!game.scoreHistory?.length && <p>Scores will appear after the first completed round.</p>}
+                {[...(game.scoreHistory ?? [])].reverse().map((round) => (
+                  <details key={round.roundNumber} open={round.roundNumber === game.scoreHistory.at(-1).roundNumber}>
+                    <summary>Round {round.roundNumber} · {round.cards} cards</summary>
+                    <div className="round-scores-scroll" tabIndex={0} role="region" aria-label={`Round ${round.roundNumber} scores`}>
+                      <table>
+                        <thead><tr><th scope="col">{game.teams.length ? "Team" : "Player"}</th><th scope="col">Before</th><th scope="col">Change</th><th scope="col">Total</th><th scope="col">Bags</th></tr></thead>
+                        <tbody>{round.entries.map((entry, index) => (
+                          <tr key={index}>
+                            <th scope="row">{entry.name}</th>
+                            <td>{entry.previousScore}</td>
+                            <td className={entry.points < 0 ? "round-loss" : "round-gain"}>{entry.points > 0 ? "+" : ""}{entry.points}</td>
+                            <td>{entry.score}</td>
+                            <td>{entry.bags} <small>(+{entry.bagsAdded})</small></td>
+                          </tr>
+                        ))}</tbody>
+                      </table>
+                    </div>
+                  </details>
+                ))}
+              </section>
             </aside>
             <section className="table-area">
               <div className="table-meta">
