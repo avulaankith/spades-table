@@ -3,11 +3,13 @@ import {
   canPlay,
   completeRound,
   computerAction,
+  renameGamePlayer,
   createTrickHistoryEntry,
   getScoreEntries,
   getMaxBidForPlayer
 } from "./gameLogic.js";
 
+import FinalScorecard from "./FinalScorecard.jsx";
 import { readRoomSession, saveRoomSession } from "./roomSession.js";
 
 const SUITS = ["♣", "♦", "♥", "♠"];
@@ -112,6 +114,7 @@ function App() {
   const [drawSetup, setDrawSetup] = useState(null);
   const [error, setError] = useState("");
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [sessionPrompt, setSessionPrompt] = useState(false);
   const [sessionHours, setSessionHours] = useState(2);
   useEffect(() => {
@@ -370,6 +373,8 @@ function App() {
         setRoom(nextRoom);
         setRoomError("");
         if (!response.isHost && response.game) { gameRef.current = response.game; setGame(response.game); }
+      } else if (response.type === "playerRenamed") {
+        setGame(current => current ? renameGamePlayer(current, response.playerIndex, response.name) : current);
       } else if (response.type === "playerAction" && roomRef.current?.isHost) {
         remoteActionRef.current?.(response.playerIndex, response.action);
       } else if (response.type === "starterSelected" && roomRef.current?.isHost) {
@@ -519,6 +524,7 @@ function App() {
   }
 
   function leaveRoom() {
+    setRenaming(false);
     setSessionPrompt(false);
     resumeRef.current = null;
     persistRoomSession(null);
@@ -628,6 +634,7 @@ function App() {
   }
 
   function newGame() {
+    setRenaming(false);
     if (room) {
       setSessionPrompt(true);
       return;
@@ -637,6 +644,19 @@ function App() {
     setError("");
     setConfirmEnd(false);
   }
+
+  function savePlayerName(index, name) {
+    if (room) {
+      if (!roomReadyRef.current) { setRoomError("Reconnect before renaming a player."); return; }
+      sendRoomMessage({ type: "renamePlayer", playerIndex: index, name });
+    } else {
+      setGame(current => renameGamePlayer(current, index, name));
+    }
+    setRenaming(false);
+  }
+  const renameDialog = renaming && game && <RenamePlayersDialog
+    players={game.players} ownSeat={room && !room.isHost ? room.seatIndex : null}
+    onSave={savePlayerName} onCancel={() => setRenaming(false)} />;
 
   const sessionControls = room && (
     <section className="session-controls" aria-label="Room session">
@@ -914,6 +934,19 @@ function App() {
   const winner = game.phase === "trickComplete" ? game.players[game.lastWinner] : null;
   const scoreEntries = getScoreEntries(game);
 
+  if (isGameEnd) return (
+    <div className="app-shell final-scorecard-page">
+      <Header online={Boolean(room)} onHome={goHome} />
+      <main>
+        {sessionControls}
+        {roomError && <p role="status">{roomError}</p>}
+        <FinalScorecard game={game} onRename={() => setRenaming(true)} onNewGame={!room || room.isHost ? newGame : null} />
+      </main>
+      {renameDialog}
+      <Footer />
+    </div>
+  );
+
   return (
     <div className="app-shell">
       <Header online={Boolean(room)} onHome={goHome} />
@@ -944,6 +977,7 @@ function App() {
                   <strong>{turnPlayer.name}</strong>
                 </span>
               )}
+              <button type="button" className="text-button" onClick={() => setRenaming(true)}>Rename players</button>
               {!isGameEnd && (!room || room.isHost) && <button type="button" className="text-button" onClick={() => setConfirmEnd(true)}>Finish game</button>}
               {(!room || room.isHost) && <button type="button" className="text-button" onClick={newGame}>＋ New game</button>}
               {room && <button type="button" className="text-button" onClick={() => setSessionPrompt(true)}>Leave room</button>}
@@ -1201,6 +1235,7 @@ function App() {
           </div>
         </section>
       </main>
+      {renameDialog}
       {confirmEnd && (
         <div className="modal-backdrop">
           <section className="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="finish-game-title">
@@ -1423,3 +1458,28 @@ function suitName(suit) {
 }
 
 export default App;
+
+function RenamePlayersDialog({ players, ownSeat, onSave, onCancel }) {
+  const [index, setIndex] = useState(ownSeat ?? 0);
+  const [name, setName] = useState(players[ownSeat ?? 0].name);
+  return (
+    <div className="modal-backdrop">
+      <form className="confirm-dialog rename-dialog" role="dialog" aria-modal="true" aria-labelledby="rename-title"
+        onKeyDown={event => { if (event.key === "Escape") onCancel(); }}
+        onSubmit={event => { event.preventDefault(); if (name.trim()) onSave(index, name.trim()); }}>
+        <h2 id="rename-title">Rename a player</h2>
+        <p>Scores and bags stay with the same seat. Recorded rounds will show the updated name.</p>
+        <label htmlFor="rename-seat">Player</label>
+        <select id="rename-seat" value={index} onChange={event => { const next = Number(event.target.value); setIndex(next); setName(players[next].name); }}>
+          {players.map((player, i) => (ownSeat === null || ownSeat === i) && <option key={i} value={i}>{i + 1}. {player.name}</option>)}
+        </select>
+        <label htmlFor="rename-name">New name</label>
+        <input id="rename-name" autoFocus required maxLength={18} value={name} onChange={event => setName(event.target.value)} />
+        <div className="room-actions">
+          <button type="button" className="text-button" onClick={onCancel}>Cancel</button>
+          <button type="submit" className="primary-button compact-button" disabled={!name.trim()}>Save name</button>
+        </div>
+      </form>
+    </div>
+  );
+}

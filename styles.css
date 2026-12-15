@@ -426,3 +426,30 @@ input, select, .player-input, .team-name-row input { font-size: 1rem; }
 .confirm-dialog p { line-height: 1.6; }
 .confirm-dialog select { display: block; width: 100%; margin: 10px 0 20px; padding: 12px; color: inherit; background: #111717; border: 1px solid var(--line); border-radius: 6px; }
 .confirm-dialog .room-actions { flex-wrap: wrap; }
+
+.rename-dialog input { display: block; width: 100%; margin: 10px 0 20px; padding: 12px; background: #111717; color: #f0f1e9; border: 1px solid var(--line); border-radius: 6px; }
+.final-scorecard { max-width: 1100px; margin: 24px auto 48px; padding: clamp(18px, 4vw, 42px); border: 1px solid var(--line); border-radius: 14px; background: #1b2422; }
+.scorecard-heading { border-bottom: 1px solid var(--line); padding-bottom: 20px; }
+.scorecard-heading h1 { overflow-wrap: anywhere; font-size: clamp(2rem, 5vw, 3.5rem); margin: 12px 0; }
+.final-scorecard p { color: #bac8be; line-height: 1.6; }
+.scorecard-actions { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; margin-top: 24px; }
+.scorecard-status { min-height: 24px; }
+.scorecard-table-wrap { overflow-x: auto; margin: 20px 0 30px; }
+.final-scorecard table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.final-scorecard th, .final-scorecard td { text-align: left; padding: 14px 12px; border-bottom: 1px solid var(--line); min-width: 75px; }
+.final-scorecard th { overflow-wrap: anywhere; }
+.final-scorecard td { white-space: nowrap; }
+.final-scorecard thead { color: #bac8be; font-size: .875rem; }
+.final-scorecard small { display: block; margin-top: 5px; color: #bac8be; font-size: .8rem; font-weight: 400; }
+.scorecard-winner { background: rgba(217, 189, 122, .1); color: #e8d39f; }
+@media print {
+  .final-scorecard-page { background: white; color: black; }
+  .final-scorecard-page .topbar, .final-scorecard-page footer, .final-scorecard-page .session-controls, .scorecard-actions, .scorecard-status, .final-scorecard-page .modal-backdrop { display: none !important; }
+  .final-scorecard-page main { padding: 0; }
+  .final-scorecard { margin: 0; padding: 0; max-width: none; border: 0; background: white; color: black; }
+  .final-scorecard p, .final-scorecard small, .final-scorecard thead, .scorecard-winner, .final-scorecard .eyebrow { color: black; }
+  .scorecard-table-wrap { overflow: visible; }
+  .final-scorecard table { font-size: 9pt; table-layout: fixed; }
+  .final-scorecard th, .final-scorecard td { padding: 6px 3px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .final-scorecard tr { break-inside: avoid; }
+}

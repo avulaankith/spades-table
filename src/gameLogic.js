@@ -87,6 +87,23 @@ export function completeRound(game) {
   return { ...game, ...scored, phase: "roundEnd", scoreHistory: [...(game.scoreHistory ?? []), round] };
 }
 
+export function renameGamePlayer(game, index, name) {
+  const cleanName = typeof name === "string" ? name.trim().slice(0, 18) : "";
+  if (!game?.players[index] || !cleanName) return game;
+  return {
+    ...game,
+    players: game.players.map((player, i) => i === index ? { ...player, name: cleanName } : player),
+    firstTurnName: game.firstPlayer === index ? cleanName : game.firstTurnName,
+    scoreHistory: game.scoreHistory?.map((round) => ({ ...round,
+      entries: round.entries?.map((entry, i) => !game.teams?.length && i === index ? { ...entry, name: cleanName } : entry)
+    })),
+    trickHistory: game.trickHistory?.map((trick) => ({ ...trick,
+      winnerName: trick.winnerIndex === index ? cleanName : trick.winnerName,
+      cards: trick.cards?.map((entry) => entry.playerIndex === index ? { ...entry, playerName: cleanName } : entry)
+    }))
+  };
+}
+
 export function canPlay(card, player, trick, leadSuit) {
   if (trick.length === 0 || !leadSuit) return true;
   const hasLeadSuit = player.hand.some((held) => held.suit === leadSuit);

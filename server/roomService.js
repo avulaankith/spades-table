@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { renameGamePlayer } from "../src/gameLogic.js";
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const SUITS = ["♣", "♦", "♥", "♠"];
@@ -278,7 +279,8 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
         if (!room || !message.game || !Array.isArray(message.game.players)) {
           return fail(socket, "Only the room host can update the game.");
         }
-        room.game = message.game;
+        room.game = room.seats.reduce((game, seat, index) => seat && game.players[index]?.name && game.players[index].name !== seat.name
+          ? renameGamePlayer(game, index, seat.name) : game, message.game);
         room.status = "playing";
         publish(room);
         return;
@@ -292,6 +294,21 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
         for (const [index, seat] of room.seats.entries()) {
           if (seat && !seat.socket && !seat.computer) reserveSeat(room, index);
         }
+        publish(room);
+        return;
+      }
+      case "renamePlayer": {
+        const connection = connections.get(socket);
+        const room = connection && rooms.get(connection.code);
+        const index = message.playerIndex;
+        const name = safeName(message.name);
+        if (!room || !Number.isInteger(index) || !room.seats[index] || !name ||
+            (!connection.isHost && connection.seatIndex !== index)) {
+          return fail(socket, "You can rename your own seat; the host can rename any player.");
+        }
+        room.seats[index].name = name;
+        if (room.game) room.game = renameGamePlayer(room.game, index, name);
+        send(room.host, { type: "playerRenamed", playerIndex: index, name });
         publish(room);
         return;
       }

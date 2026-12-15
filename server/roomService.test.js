@@ -478,3 +478,28 @@ test("a saved room restores game history and tokens after a service restart", ()
   restored.handleMessage(newHost, { type: "leave" });
   restored.handleMessage(formerHost, { type: "leave" });
 });
+
+test("online rename permissions preserve scores, names survive stale host sync, and resumes use the new name", () => {
+  const service = createRoomService();
+  const host = createSocket();
+  const guest = createSocket();
+  const code = createTwoPlayerRoom(service, host, guest);
+  const guestToken = guest.messages.at(-1).resumeToken;
+  const game = { phase: "playing", teams: [], players: [{ name: "Host", score: 20, bags: 1, hand: [] }, { name: "Guest", score: -10, bags: 2, hand: [] }] };
+  service.handleMessage(host, { type: "sync", game });
+  service.handleMessage(guest, { type: "renamePlayer", playerIndex: 0, name: "Unauthorized" });
+  assert.equal(guest.messages.at(-1).type, "error");
+  service.handleMessage(guest, { type: "renamePlayer", playerIndex: 1, name: "Jordan" });
+  assert.equal(guest.messages.at(-1).game.players[1].name, "Jordan");
+  assert.ok(host.messages.some(message => message.type === "playerRenamed" && message.name === "Jordan"));
+  service.handleMessage(host, { type: "sync", game });
+  assert.equal(guest.messages.at(-1).game.players[1].name, "Jordan");
+  assert.equal(guest.messages.at(-1).game.players[1].score, -10);
+  service.handleMessage(host, { type: "renamePlayer", playerIndex: 1, name: "Alex" });
+  assert.equal(guest.messages.at(-1).room.players[1].name, "Alex");
+  const resumed = createSocket();
+  service.handleMessage(resumed, { type: "resumeRoom", code, resumeToken: guestToken });
+  assert.equal(resumed.messages.at(-1).game.players[1].name, "Alex");
+  service.handleMessage(host, { type: "leave" });
+  service.handleMessage(resumed, { type: "leave" });
+});

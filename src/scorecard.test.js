@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { scorecardData, scorecardText, scorecardSvg } from "./scorecard.js";
+import { completeRound, renameGamePlayer } from "./gameLogic.js";
+
+function game() {
+  return completeRound({ phase: "trickComplete", roundIndex: 1, roundCards: 4, firstPlayer: 0, teams: [],
+    players: [
+      { name: "Same", score: -30, bags: 0, bid: 2, tricks: 4, hand: [{ id: "PRIVATE-CARD" }] },
+      { name: "Same", score: 0, bags: 4, bid: 1, tricks: 0, hand: [] }
+    ], trickHistory: [{ winnerIndex: 0, winnerName: "Same", cards: [{ playerIndex: 0, playerName: "Same", card: {} }, { playerIndex: 1, playerName: "Same", card: {} }] }]
+  });
+}
+
+test("renaming updates indexed history without changing another same-named player or scores", () => {
+  const before = game();
+  const result = renameGamePlayer(before, 0, " Alex ");
+  assert.equal(result.players[0].name, "Alex");
+  assert.equal(result.players[1].name, "Same");
+  assert.equal(result.players[0].score, -10);
+  assert.equal(result.players[0].bags, 2);
+  assert.deepEqual(result.players[0].hand, before.players[0].hand);
+  assert.equal(result.scoreHistory[0].entries[0].name, "Alex");
+  assert.equal(result.scoreHistory[0].entries[1].name, "Same");
+  assert.equal(result.trickHistory[0].winnerName, "Alex");
+  assert.equal(result.trickHistory[0].cards[1].playerName, "Same");
+  assert.equal(result.firstTurnName, "Alex");
+  assert.equal(before.players[0].name, "Same");
+  assert.equal(renameGamePlayer(before, 0, " "), before);
+});
+
+test("final scorecards handle negative-score ties and do not expose cards", () => {
+  const finished = { ...game(), phase: "gameEnd", endedEarly: true };
+  assert.equal(scorecardData(finished).winners.length, 2);
+  assert.match(scorecardText(finished), /completed rounds only/);
+  assert.match(scorecardText(finished), /\+20 → -10/);
+  assert.ok(!scorecardText(finished).includes("PRIVATE-CARD"));
+  assert.ok(!scorecardSvg(finished).includes("PRIVATE-CARD"));
+});
+
+test("SVG exports escape names while preserving score values", () => {
+  const finished = renameGamePlayer(game(), 0, '<img>&"\'');
+  const svg = scorecardSvg(finished);
+  assert.ok(svg.includes("&lt;img&gt;&amp;&quot;&apos;"));
+  assert.ok(!svg.includes("<img>"));
+  assert.ok(svg.includes("-10 pts"));
+});
+
+test("team renaming updates members without changing team history or totals", () => {
+  const before = { ...game(), teams: [{ name: "Team", score: 50, bags: 2 }], players: game().players.map(player => ({ ...player, teamIndex: 0 })),
+    scoreHistory: [{ roundNumber: 1, entries: [{ name: "Team", points: 50, score: 50, bags: 2 }] }] };
+  const result = renameGamePlayer(before, 1, "Jordan");
+  assert.equal(result.scoreHistory[0].entries[0].name, "Team");
+  assert.equal(scorecardData(result).ranked[0].score, 50);
+  assert.equal(scorecardData(result).ranked[0].members, "Same · Jordan");
+});
