@@ -53,7 +53,7 @@ export function createRoomService({ reconnectGraceMs = 5 * 60_000 } = {}) {
     };
   }
 
-  function publish(room) {
+  function publish(room, resumedSocket = null) {
     const publicRoom = {
       code: room.code,
       settings: room.settings,
@@ -69,7 +69,8 @@ export function createRoomService({ reconnectGraceMs = 5 * 60_000 } = {}) {
         seatIndex,
         isHost: seatIndex === 0,
         resumeToken: seat.resumeToken,
-        game: room.game ? privateGame(room.game, seatIndex) : null
+        game: room.game ? privateGame(room.game, seatIndex) : null,
+        ...(seatIndex === 0 && seat.socket === resumedSocket ? { hostGame: room.game } : {})
       });
     });
   }
@@ -284,7 +285,7 @@ export function createRoomService({ reconnectGraceMs = 5 * 60_000 } = {}) {
     if (seatIndex === 0) room.host = socket;
     connections.set(socket, { code: room.code, seatIndex, isHost: seatIndex === 0 });
     previousSocket?.close?.();
-    publish(room);
+    publish(room, socket);
     if (seatIndex === 0 && room.status === "starting") {
       send(socket, { type: "starterSelected", ...room.starter });
     }

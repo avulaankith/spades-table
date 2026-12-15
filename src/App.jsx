@@ -8,6 +8,8 @@ import {
   scoreTeamRound
 } from "./gameLogic.js";
 
+import { readRoomSession, saveRoomSession } from "./roomSession.js";
+
 const SUITS = ["♣", "♦", "♥", "♠"];
 const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
 const DEFAULT_NAMES = ["You", "Alex", "Jordan", "Sam", "Taylor", "Morgan", "Riley", "Casey"];
@@ -114,6 +116,22 @@ function App() {
   const reconnectTimerRef = useRef(null);
   const reconnectRef = useRef(null);
   const gameRef = useRef(null);
+  const roomReadyRef = useRef(false);
+  const restoredSessionRef = useRef(false);
+  function persistRoomSession(session) {
+    try { saveRoomSession(window.sessionStorage, session); } catch { /* Storage may be blocked. */ }
+  }
+  useEffect(() => {
+    if (restoredSessionRef.current) return;
+    restoredSessionRef.current = true;
+    let saved;
+    try { saved = readRoomSession(window.sessionStorage, normalizeRoomCode(initialRoomCode)); } catch { return; }
+    if (!saved) return;
+    resumeRef.current = { type: "resumeRoom", code: saved.code, resumeToken: saved.resumeToken };
+    roomRef.current = { isHost: saved.isHost, players: [], status: "reconnecting" };
+    setPlayMode(saved.isHost ? "create" : "join");
+    connectToRoom(resumeRef.current);
+  }, []);
   gameRef.current = game;
 
   useEffect(() => {
@@ -122,9 +140,11 @@ function App() {
     };
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("online", resume);
+    window.addEventListener("pageshow", resume);
     return () => {
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("online", resume);
+      window.removeEventListener("pageshow", resume);
       clearTimeout(reconnectTimerRef.current);
     };
   }, []);
@@ -134,12 +154,8 @@ function App() {
   const remoteActionRef = useRef(null);
 
   useEffect(() => {
-    roomRef.current = room;
-  }, [room]);
-
-  useEffect(() => {
     const socket = socketRef.current;
-    if (!room?.isHost || !game || !socket || socket.readyState !== WebSocket.OPEN) return;
+    if (!roomReadyRef.current || !room?.isHost || !game || !socket || socket.readyState !== WebSocket.OPEN) return;
     socket.send(JSON.stringify({ type: "sync", game }));
   }, [game, room?.isHost]);
 
@@ -253,7 +269,7 @@ function App() {
 
   function sendRoomMessage(message) {
     const socket = socketRef.current;
-    if (!socket || socket.readyState !== WebSocket.OPEN) {
+    if (!roomReadyRef.current || !socket || socket.readyState !== WebSocket.OPEN) {
       setRoomError("The room connection is not available. Reconnect and try again.");
       return;
     }
@@ -272,6 +288,7 @@ function App() {
 
   function connectToRoom(message, setup = null) {
     setRoomError("");
+    roomReadyRef.current = false;
     clearTimeout(reconnectTimerRef.current);
     const resuming = message.type === "resumeRoom";
     if (!resuming) roomSetupRef.current = setup;
@@ -289,9 +306,13 @@ function App() {
     previousSocket?.close();
     let awaitingResume = resuming;
     const connectionTimeout = window.setTimeout(() => {
-      if (socketRef.current === socket) socket.close();
+      if (socketRef.current !== socket) return;
+      handleDisconnect();
+      socket.close();
     }, 10_000);
-    socket.addEventListener("open", () => socket.send(JSON.stringify(message)));
+    socket.addEventListener("open", () => {
+      if (socketRef.current === socket) socket.send(JSON.stringify(message));
+    });
     socket.addEventListener("message", (event) => {
       if (socketRef.current !== socket) return;
       let response;
@@ -303,12 +324,24 @@ function App() {
       }
       if (response.type === "roomState") {
         clearTimeout(connectionTimeout);
+        roomReadyRef.current = true;
         const nextRoom = {
           ...response.room,
           seatIndex: response.seatIndex,
           isHost: response.isHost
         };
         resumeRef.current = { type: "resumeRoom", code: response.room.code, resumeToken: response.resumeToken };
+        persistRoomSession({ code: response.room.code, resumeToken: response.resumeToken, isHost: response.isHost });
+        if (response.isHost && !roomSetupRef.current) {
+          roomSetupRef.current = {
+            ...response.room.settings,
+            names: response.room.players.map((seat, index) => seat?.name ?? `Player ${index + 1}`)
+          };
+        }
+        if (awaitingResume && response.isHost && !gameRef.current && response.hostGame) {
+          gameRef.current = response.hostGame;
+          setGame(response.hostGame);
+        }
         roomRef.current = nextRoom;
         setRoom(nextRoom);
         setRoomError("");
@@ -324,6 +357,8 @@ function App() {
         if (!gameRef.current) startOnlineGame(response);
       } else if (response.type === "roomClosed") {
         resumeRef.current = null;
+        roomReadyRef.current = false;
+        persistRoomSession(null);
         clearTimeout(reconnectTimerRef.current);
         socket.close();
         socketRef.current = null;
@@ -333,16 +368,27 @@ function App() {
         setRoomError(response.reason);
       } else if (response.type === "error") {
         setRoomError(response.message);
+        if (!roomReadyRef.current) {
+          clearTimeout(connectionTimeout);
+          socketRef.current = null;
+          socket.close();
+          resumeRef.current = null;
+          persistRoomSession(null);
+          roomRef.current = null;
+          setRoom(null);
+          setGame(null);
+        }
       }
     });
     socket.addEventListener("error", () => {
       if (socketRef.current !== socket) return;
       setRoomError("Could not connect to the room server.");
     });
-    socket.addEventListener("close", () => {
+    function handleDisconnect() {
       clearTimeout(connectionTimeout);
       if (socketRef.current !== socket) return;
       socketRef.current = null;
+      roomReadyRef.current = false;
       if (roomRef.current) {
         roomRef.current = { ...roomRef.current, status: resumeRef.current ? "reconnecting" : "disconnected" };
         setRoom(roomRef.current);
@@ -351,7 +397,8 @@ function App() {
           reconnectTimerRef.current = window.setTimeout(() => reconnectRef.current?.(), 2000);
         }
       }
-    });
+    }
+    socket.addEventListener("close", handleDisconnect);
   }
 
   reconnectRef.current = () => {
@@ -445,9 +492,11 @@ function App() {
 
   function leaveRoom() {
     resumeRef.current = null;
+    persistRoomSession(null);
     clearTimeout(reconnectTimerRef.current);
     const socket = socketRef.current;
     if (socket?.readyState === WebSocket.OPEN) sendRoomMessage({ type: "leave" });
+    roomReadyRef.current = false;
     socketRef.current = null;
     socket?.close();
     roomRef.current = null;
