@@ -93,6 +93,20 @@ export function canPlay(card, player, trick, leadSuit) {
   return !hasLeadSuit || card.suit === leadSuit;
 }
 
+export function computerAction(game, index) {
+  if (game.phase === "bidding" && game.bidIndex === index) {
+    const estimate = game.players[index].hand.filter((card) => card.suit === "♠" || card.value >= 10).length;
+    return { type: "bid", bid: Math.min(estimate, getMaxBidForPlayer(game, index)) };
+  }
+  if (game.phase === "playing" && game.turn === index) {
+    const player = game.players[index];
+    const card = player.hand.filter((held) => canPlay(held, player, game.trick, game.leadSuit))
+      .sort((a, b) => a.value - b.value)[0];
+    return card ? { type: "playCard", cardId: card.id } : null;
+  }
+  return null;
+}
+
 export function winningPlayer(trick, leadSuit) {
   const strength = ({ card }) => [
     card.suit === "♠" ? 1 : 0,

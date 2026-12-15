@@ -49,7 +49,7 @@ test("a host can create an invite before a friend joins and start with exactly t
   const { room } = host.messages.at(-1);
   assert.match(room.code, /^[A-Z2-9]{6}$/);
   assert.equal(room.status, "lobby");
-  assert.deepEqual(room.players, [{ name: "Host", connected: true }, null]);
+  assert.deepEqual(room.players, [{ name: "Host", connected: true, computer: false, expiresAt: null }, null]);
 
   service.handleMessage(host, { type: "randomStarter" });
   assert.equal(host.messages.at(-1).type, "error");
@@ -266,7 +266,7 @@ test("guest resumes their reserved seat and private hand; invalid tokens cannot 
   service.handleMessage(host, { type: "leave" });
 });
 
-test("host resumes a starter selection completed while disconnected", () => {
+test("a returning former host rejoins while the promoted host starts the game", () => {
   const service = createRoomService();
   const host = createSocket();
   const guest = createSocket();
@@ -278,7 +278,9 @@ test("host resumes a starter selection completed while disconnected", () => {
   service.handleMessage(guest, { type: "drawCard" });
   const resumed = createSocket();
   service.handleMessage(resumed, { type: "resumeRoom", code, resumeToken });
-  assert.equal(resumed.messages.at(-1).type, "starterSelected");
+  assert.equal(resumed.messages.at(-1).type, "roomState");
+  assert.equal(resumed.messages.at(-1).isHost, false);
+  assert.ok(guest.messages.some((message) => message.type === "starterSelected"));
   service.handleMessage(resumed, { type: "leave" });
 });
 
@@ -294,16 +296,17 @@ test("default sessions allow reconnecting for two hours and expire at the deadli
   assert.equal(guest.messages.at(-1).type, "roomState");
   const resumed = createSocket();
   service.handleMessage(resumed, { type: "resumeRoom", code, resumeToken });
-  assert.equal(resumed.messages.at(-1).isHost, true);
+  assert.equal(resumed.messages.at(-1).seatIndex, 0);
   service.disconnect(resumed);
   t.mock.timers.tick(2 * 60 * 60_000);
-  assert.equal(guest.messages.at(-1).type, "roomClosed");
+  assert.equal(guest.messages.at(-1).type, "roomState");
+  assert.equal(guest.messages.at(-1).room.players[0], null);
   const expired = createSocket();
   service.handleMessage(expired, { type: "resumeRoom", code, resumeToken });
   assert.equal(expired.messages.at(-1).type, "roomClosed");
 });
 
-test("expired host sessions close the room, while explicit leave closes it immediately", async () => {
+test("expired or departing hosts release their lobby seat without closing the room", async () => {
   const service = createRoomService({ reconnectGraceMs: 10 });
   const host = createSocket();
   const guest = createSocket();
@@ -312,7 +315,8 @@ test("expired host sessions close the room, while explicit leave closes it immed
   service.disconnect(host);
   assert.equal(guest.messages.at(-1).type, "roomState");
   await new Promise((resolve) => setTimeout(resolve, 30));
-  assert.equal(guest.messages.at(-1).type, "roomClosed");
+  assert.equal(guest.messages.at(-1).type, "roomState");
+  assert.equal(guest.messages.at(-1).room.players[0], null);
   const resumed = createSocket();
   service.handleMessage(resumed, { type: "resumeRoom", code, resumeToken });
   assert.equal(resumed.messages.at(-1).type, "roomClosed");
@@ -320,7 +324,8 @@ test("expired host sessions close the room, while explicit leave closes it immed
   const anotherGuest = createSocket();
   createTwoPlayerRoom(service, anotherHost, anotherGuest);
   service.handleMessage(anotherHost, { type: "leave" });
-  assert.equal(anotherGuest.messages.at(-1).type, "roomClosed");
+  assert.equal(anotherGuest.messages.at(-1).isHost, true);
+  assert.equal(anotherGuest.messages.at(-1).room.players[0], null);
 });
 
 test("only the authenticated host receives a complete game when restoring a reloaded tab", () => {
@@ -336,12 +341,13 @@ test("only the authenticated host receives a complete game when restoring a relo
   service.disconnect(host);
   const restoredHost = createSocket();
   service.handleMessage(restoredHost, { type: "resumeRoom", code, resumeToken: hostToken });
-  assert.deepEqual(restoredHost.messages.at(-1).hostGame, game);
-  assert.equal(guest.messages.at(-1).hostGame, undefined);
+  assert.equal(restoredHost.messages.at(-1).hostGame, undefined);
+  assert.equal(restoredHost.messages.at(-1).isHost, false);
+  assert.ok(guest.messages.some((message) => message.isHost && message.hostGame));
   assert.deepEqual(guest.messages.at(-1).game.players[0].hand, []);
   const restoredGuest = createSocket();
   service.handleMessage(restoredGuest, { type: "resumeRoom", code, resumeToken: guestToken });
-  assert.equal(restoredGuest.messages.at(-1).hostGame, undefined);
+  assert.deepEqual(restoredGuest.messages.at(-1).hostGame, game);
   assert.deepEqual(restoredGuest.messages.at(-1).game.players[0].hand, []);
   service.handleMessage(restoredHost, { type: "leave" });
 });
@@ -360,8 +366,8 @@ test("repeated resumes cancel old expiry timers and stale sockets cannot close t
     service.handleMessage(previous, { type: "leave" });
   }
   await new Promise(resolve => setTimeout(resolve, 35));
-  service.handleMessage(host, { type: "randomStarter" });
-  assert.equal(host.messages.at(-1).type, "starterSelected");
+  service.handleMessage(guest, { type: "randomStarter" });
+  assert.equal(guest.messages.at(-1).type, "starterSelected");
   assert.ok(!guest.messages.some(message => message.type === "roomClosed"));
   service.handleMessage(host, { type: "leave" });
 });
@@ -384,4 +390,91 @@ test("an expired lobby guest frees only their seat; their old token cannot take 
   service.handleMessage(host, { type: "randomStarter" });
   assert.equal(replacement.messages.at(-1).type, "starterSelected");
   service.handleMessage(host, { type: "leave" });
+});
+
+test("a departing host transfers the full game and becomes a computer without ending play", () => {
+  const service = createRoomService();
+  const host = createSocket();
+  const guest = createSocket();
+  const code = createTwoPlayerRoom(service, host, guest);
+  const token = host.messages.at(-1).resumeToken;
+  const game = { phase: "playing", turn: 0, scoreHistory: [{ roundNumber: 1 }], players: [
+    { hand: [{ id: "a" }] }, { hand: [{ id: "b" }] }
+  ] };
+  service.handleMessage(host, { type: "sync", game });
+  service.handleMessage(host, { type: "leave" });
+  const promoted = guest.messages.at(-1);
+  assert.deepEqual(guest.messages.find((message) => message.isHost)?.hostGame, game);
+  assert.equal(promoted.isHost, true);
+  assert.deepEqual(promoted.hostGame, game);
+  assert.equal(promoted.room.players[0].computer, true);
+  assert.ok(!guest.messages.some((message) => message.type === "roomClosed"));
+  service.handleMessage(host, { type: "sync", game });
+  assert.equal(host.messages.at(-1).type, "error");
+  const returned = createSocket();
+  service.handleMessage(returned, { type: "resumeRoom", code, resumeToken: token });
+  assert.equal(returned.messages.at(-1).type, "roomClosed");
+  service.handleMessage(guest, { type: "sync", game: { ...game, turn: 1 } });
+  assert.equal(guest.messages.at(-1).game.turn, 1);
+  service.handleMessage(guest, { type: "leave" });
+  service.handleMessage(createSocket(), { type: "joinRoom", code, name: "Late" });
+});
+
+test("a guest leaving mid-game becomes a computer and does not disconnect the host", () => {
+  const service = createRoomService();
+  const host = createSocket();
+  const guest = createSocket();
+  createTwoPlayerRoom(service, host, guest);
+  service.handleMessage(host, { type: "sync", game: { phase: "bidding", players: [{ hand: [] }, { hand: [] }] } });
+  service.handleMessage(guest, { type: "leave" });
+  assert.equal(host.messages.at(-1).isHost, true);
+  assert.equal(host.messages.at(-1).room.players[1].computer, true);
+  service.handleMessage(host, { type: "leave" });
+});
+
+test("extending a session replaces the old disconnect deadline", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const service = createRoomService();
+  const host = createSocket();
+  const guest = createSocket();
+  const code = createTwoPlayerRoom(service, host, guest);
+  const token = guest.messages.at(-1).resumeToken;
+  service.disconnect(guest);
+  t.mock.timers.tick(60 * 60_000);
+  service.handleMessage(host, { type: "extendSession", hours: 4 });
+  const extended = host.messages.at(-1).room;
+  assert.equal(extended.reconnectGraceMs, 4 * 60 * 60_000);
+  assert.equal(extended.players[1].expiresAt, Date.now() + 4 * 60 * 60_000);
+  t.mock.timers.tick(3 * 60 * 60_000);
+  const resumed = createSocket();
+  service.handleMessage(resumed, { type: "resumeRoom", code, resumeToken: token });
+  assert.equal(resumed.messages.at(-1).seatIndex, 1);
+  service.handleMessage(host, { type: "extendSession", hours: 99 });
+  assert.equal(host.messages.at(-1).type, "error");
+  service.handleMessage(host, { type: "leave" });
+  service.handleMessage(resumed, { type: "leave" });
+});
+
+test("a saved room restores game history and tokens after a service restart", () => {
+  let checkpoint;
+  const service = createRoomService({ onRoomsChanged: (rooms) => { checkpoint = structuredClone(rooms); } });
+  const host = createSocket();
+  const guest = createSocket();
+  const code = createTwoPlayerRoom(service, host, guest);
+  const hostToken = host.messages.at(-1).resumeToken;
+  const guestToken = guest.messages.at(-1).resumeToken;
+  const game = { phase: "playing", scoreHistory: [{ roundNumber: 1 }], players: [{ hand: [{ id: "a" }] }, { hand: [{ id: "b" }] }] };
+  service.handleMessage(host, { type: "sync", game });
+  const restored = createRoomService({ initialRooms: checkpoint });
+  const newHost = createSocket();
+  restored.handleMessage(newHost, { type: "resumeRoom", code, resumeToken: guestToken });
+  assert.equal(newHost.messages.at(-1).isHost, true);
+  assert.deepEqual(newHost.messages.at(-1).hostGame, game);
+  const formerHost = createSocket();
+  restored.handleMessage(formerHost, { type: "resumeRoom", code, resumeToken: hostToken });
+  assert.equal(formerHost.messages.at(-1).isHost, false);
+  assert.equal(formerHost.messages.at(-1).hostGame, undefined);
+  assert.deepEqual(formerHost.messages.at(-1).game.players[1].hand, []);
+  restored.handleMessage(newHost, { type: "leave" });
+  restored.handleMessage(formerHost, { type: "leave" });
 });

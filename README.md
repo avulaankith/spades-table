@@ -4,7 +4,7 @@
 
 Hosted on Render with the app and multiplayer server together. Open the link on your phone, iPad, or laptop to play locally or create an online room and invite friends.
 
-A React + Vite Spades game with local pass-and-play and online invite rooms. Online rooms use a Node.js WebSocket service; each remote player receives only their own hand. The room creator's browser coordinates the game, so online games are best for trusted groups and end if the host explicitly leaves. Temporary connection drops reserve each seat for two hours; returning to the open tab reconnects automatically. Room credentials are kept in tab session storage so refreshing the same tab can restore the room and the last synced game within the reconnect window. Opening a shared invite does not restore a saved host session. Closing the tab or clearing browser storage can lose those credentials.
+A React + Vite Spades game with local pass-and-play and online invite rooms. Online rooms use a Node.js WebSocket service; each remote player receives only their own hand. A connected host browser coordinates the game, so online games are best for trusted groups. Hosting transfers automatically when the host disconnects. Computers cover absent players and permanently take over seats when players explicitly leave or their reconnect reservation expires. Other players can keep playing. Temporary connection drops reserve each seat for two hours by default; Session options can extend this to 4 or 8 hours. Leaving opens a Leave / Extend / Keep playing prompt. Connected players are not timed out, and a prompt appears five minutes before an absent player’s reservation expires; returning to the open tab reconnects automatically. Room credentials are kept in tab session storage so refreshing the same tab can restore the room and the last synced game within the reconnect window. Opening a shared invite does not restore a saved host session. Closing the tab or clearing browser storage can lose those credentials.
 
 ## Run locally
 
@@ -27,7 +27,7 @@ The included `render.yaml` configures a free Render web service that serves both
 2. In Render, choose **New → Blueprint** and connect the repository.
 3. Deploy the `spades-table` service. Render uses `npm ci && npm run build` and `npm start`.
 
-Render's free service has 750 instance hours per month and can sleep after 15 minutes without inbound traffic. Rooms live in memory, so a restart, sleep, or redeploy ends active rooms. See [Render's free-service limits](https://render.com/docs/free).
+Render's free service has 750 instance hours per month and can sleep after 15 minutes without inbound traffic. Room state is checkpointed to `.data/rooms.json` (override with `ROOM_STATE_PATH`). This restores rooms after a process restart only when that file is preserved. Render’s free filesystem is ephemeral: restart, sleep, or redeploy can still erase rooms. For reliable recovery, use a paid service with a persistent disk mounted at `/var/data` and set `ROOM_STATE_PATH=/var/data/spades/rooms.json`. This requires deployment configuration; the free blueprint does not provision a paid disk. Keep a single server instance with this file store, and never expose the checkpoint file publicly because it contains private hands and reconnect credentials. See [Render's free-service limits](https://render.com/docs/free).
 
 ### Vercel frontend + Render room server
 

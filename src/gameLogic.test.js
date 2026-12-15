@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   canPlay,
   completeRound,
+  computerAction,
   createTrickHistoryEntry,
   getScoreEntries,
   getMaxBidForPlayer,
@@ -10,6 +11,23 @@ import {
   scoreTeamRound,
   winningPlayer
 } from "./gameLogic.js";
+
+test("computer takeover follows suit and only acts on its own turn", () => {
+  const game = { phase: "playing", turn: 0, leadSuit: "♥", trick: [{ card: { suit: "♥", value: 5 } }],
+    players: [{ hand: [{ id: "spade", suit: "♠", value: 0 }, { id: "heart", suit: "♥", value: 10 }] }] };
+  assert.deepEqual(computerAction(game, 0), { type: "playCard", cardId: "heart" });
+  assert.equal(computerAction(game, 1), null);
+  assert.equal(computerAction({ ...game, phase: "roundEnd" }, 0), null);
+  assert.equal(game.players[0].hand.length, 2);
+});
+
+test("computer bids respect the remaining team allowance", () => {
+  const game = { phase: "bidding", bidIndex: 1, roundCards: 3, teams: [{}], players: [
+    { teamIndex: 0, bid: 2, hand: [] },
+    { teamIndex: 0, bid: null, hand: [{ suit: "♠", value: 12 }, { suit: "♠", value: 10 }] }
+  ] };
+  assert.deepEqual(computerAction(game, 1), { type: "bid", bid: 1 });
+});
 
 test("round history captures score changes and bags once per completed round", () => {
   const game = {

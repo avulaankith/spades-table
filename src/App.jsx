@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   canPlay,
   completeRound,
+  computerAction,
   createTrickHistoryEntry,
   getScoreEntries,
   getMaxBidForPlayer
@@ -111,6 +112,11 @@ function App() {
   const [drawSetup, setDrawSetup] = useState(null);
   const [error, setError] = useState("");
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [sessionPrompt, setSessionPrompt] = useState(false);
+  const [sessionHours, setSessionHours] = useState(2);
+  useEffect(() => {
+    setSessionHours((room?.reconnectGraceMs ?? 7_200_000) / 3_600_000);
+  }, [room?.reconnectGraceMs]);
   const socketRef = useRef(null);
   const resumeRef = useRef(null);
   const reconnectTimerRef = useRef(null);
@@ -148,6 +154,28 @@ function App() {
       clearTimeout(reconnectTimerRef.current);
     };
   }, []);
+  useEffect(() => {
+    if (!room?.isHost || !roomReadyRef.current || !game || !["bidding", "playing"].includes(game.phase)) return;
+    const index = game.phase === "bidding" ? game.bidIndex : game.turn;
+    if (room.players[index]?.connected) return;
+    const timer = window.setTimeout(() => {
+      if (!roomRef.current?.isHost || roomRef.current.players[index]?.connected) return;
+      const current = gameRef.current;
+      if (!current || current.phase !== game.phase) return;
+      const action = computerAction(current, index);
+      if (action) remoteActionRef.current?.(index, action);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [game, room]);
+
+  useEffect(() => {
+    if (!room) return;
+    const deadlines = room.players?.flatMap((seat) => seat?.expiresAt ? [seat.expiresAt] : []) ?? [];
+    if (!deadlines.length) return;
+    const timer = window.setTimeout(() => setSessionPrompt(true), Math.max(0, Math.min(...deadlines) - Date.now() - 5 * 60_000));
+    return () => window.clearTimeout(timer);
+  }, [room?.players?.map((seat) => seat?.expiresAt ?? "").join(",")]);
+
   const tableSeatsRef = useRef(null);
   const roomRef = useRef(null);
   const roomSetupRef = useRef(null);
@@ -301,7 +329,6 @@ function App() {
     const socket = new WebSocket(socketUrl);
     socketRef.current = socket;
     previousSocket?.close();
-    let awaitingResume = resuming;
     const connectionTimeout = window.setTimeout(() => {
       if (socketRef.current !== socket) return;
       handleDisconnect();
@@ -335,22 +362,17 @@ function App() {
             names: response.room.players.map((seat, index) => seat?.name ?? `Player ${index + 1}`)
           };
         }
-        if (awaitingResume && response.isHost && !gameRef.current && response.hostGame) {
+        if (response.isHost && response.hostGame) {
           gameRef.current = response.hostGame;
           setGame(response.hostGame);
         }
         roomRef.current = nextRoom;
         setRoom(nextRoom);
         setRoomError("");
-        if (awaitingResume && response.isHost && gameRef.current) {
-          // The host retains the complete game, including hands hidden from room snapshots.
-          socket.send(JSON.stringify({ type: "sync", game: gameRef.current }));
-        }
-        awaitingResume = false;
-        if (!response.isHost && response.game) setGame(response.game);
-      } else if (response.type === "playerAction" && isHost) {
+        if (!response.isHost && response.game) { gameRef.current = response.game; setGame(response.game); }
+      } else if (response.type === "playerAction" && roomRef.current?.isHost) {
         remoteActionRef.current?.(response.playerIndex, response.action);
-      } else if (response.type === "starterSelected" && isHost) {
+      } else if (response.type === "starterSelected" && roomRef.current?.isHost) {
         if (!gameRef.current) startOnlineGame(response);
       } else if (response.type === "roomClosed") {
         resumeRef.current = null;
@@ -399,7 +421,7 @@ function App() {
   }
 
   reconnectRef.current = () => {
-    if (!resumeRef.current || socketRef.current?.readyState === WebSocket.CONNECTING) return;
+    if (!resumeRef.current || [WebSocket.CONNECTING, WebSocket.OPEN].includes(socketRef.current?.readyState)) return;
     connectToRoom(resumeRef.current);
   };
 
@@ -487,7 +509,17 @@ function App() {
     }
   }
 
+  function extendSession() {
+    if (socketRef.current?.readyState !== WebSocket.OPEN) {
+      setRoomError("Reconnect before extending the session.");
+      return;
+    }
+    sendRoomMessage({ type: "extendSession", hours: sessionHours });
+    setSessionPrompt(false);
+  }
+
   function leaveRoom() {
+    setSessionPrompt(false);
     resumeRef.current = null;
     persistRoomSession(null);
     clearTimeout(reconnectTimerRef.current);
@@ -505,7 +537,7 @@ function App() {
   }
 
   function goHome() {
-    if (room) leaveRoom();
+    if (room) { setSessionPrompt(true); return; }
     setGame(null);
     setDrawSetup(null);
     setPlayMode("local");
@@ -597,7 +629,7 @@ function App() {
 
   function newGame() {
     if (room) {
-      leaveRoom();
+      setSessionPrompt(true);
       return;
     }
     setGame(null);
@@ -605,6 +637,30 @@ function App() {
     setError("");
     setConfirmEnd(false);
   }
+
+  const sessionControls = room && (
+    <section className="session-controls" aria-label="Room session">
+      <span>Seats reserved for {(room.reconnectGraceMs ?? 7_200_000) / 3_600_000} hours after disconnecting.</span>
+      <button type="button" className="text-button" onClick={() => setSessionPrompt(true)}>Session options</button>
+      {sessionPrompt && (
+        <div className="modal-backdrop">
+          <section className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="session-title">
+            <h2 id="session-title">Leave or extend your session?</h2>
+            <p>Stay connected as long as you like. Extend the time reserved for disconnected players. If you leave, a computer takes your seat and everyone else can keep playing.</p>
+            <label htmlFor="session-hours">Reconnect window</label>
+            <select id="session-hours" autoFocus value={sessionHours} onChange={(event) => setSessionHours(Number(event.target.value))}>
+              {[2, 4, 8].map((hours) => <option key={hours} value={hours} disabled={hours * 3_600_000 < (room.reconnectGraceMs ?? 0)}>{hours} hours</option>)}
+            </select>
+            <div className="room-actions">
+              <button type="button" className="text-button" onClick={() => setSessionPrompt(false)}>Keep playing</button>
+              <button type="button" className="text-button" onClick={leaveRoom}>Leave room</button>
+              <button type="button" className="primary-button" onClick={extendSession}>Extend session</button>
+            </div>
+          </section>
+        </div>
+      )}
+    </section>
+  );
 
   if (drawSetup) {
     return (
@@ -635,7 +691,8 @@ function App() {
         onStartDraw={startRoomDraw}
         onRandomStarter={chooseRoomRandomStarter}
         onCopyLink={copyRoomLink}
-        onLeave={leaveRoom}
+        onLeave={() => setSessionPrompt(true)}
+        sessionControls={sessionControls}
       />
     );
   }
@@ -862,8 +919,9 @@ function App() {
       <Header online={Boolean(room)} onHome={goHome} />
       <main>
         <section className="game-view">
+          {sessionControls}
           {room && (roomError || room.players?.some((player) => player && !player.connected)) && (
-            <p className="mode-note" role="status">{roomError || "A player is reconnecting. Their seat is reserved for two hours."}</p>
+            <p className="mode-note" role="status">{roomError || "A player is away. A computer plays their seat until they return."}</p>
           )}
           <div className="game-header">
             <div>
@@ -888,7 +946,7 @@ function App() {
               )}
               {!isGameEnd && (!room || room.isHost) && <button type="button" className="text-button" onClick={() => setConfirmEnd(true)}>Finish game</button>}
               {(!room || room.isHost) && <button type="button" className="text-button" onClick={newGame}>＋ New game</button>}
-              {room && !room.isHost && <button type="button" className="text-button" onClick={leaveRoom}>Leave room</button>}
+              {room && <button type="button" className="text-button" onClick={() => setSessionPrompt(true)}>Leave room</button>}
             </div>
           </div>
           <div className="game-layout">
@@ -996,6 +1054,7 @@ function App() {
                       >
                         <div className="seat-details">
                           <span className="seat-name" title={player.name}>{game.players.length > 4 && <b className="seat-number">{index + 1}. </b>}{player.name}{room?.seatIndex === index ? " (you)" : ""}</span>
+                          {room && !room.players[index]?.connected && <span className="seat-tag">Computer{room.players[index]?.computer ? "" : " · covering"}</span>}
                           {game.teams.length > 0 && <span className={`seat-team team-${player.teamIndex}`}>{game.teams[player.teamIndex]?.name}</span>}
                           <span className="seat-tags" aria-label={`${player.name}: bid ${
                             player.bid === null ? "not set" : player.bid === 0 ? "Nil" : player.bid
@@ -1225,7 +1284,7 @@ function DrawFirstTurnView({ setup, onHome, onPickCard, onPickRandom, onCancel }
   );
 }
 
-function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomStarter, onCopyLink, onLeave }) {
+function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomStarter, onCopyLink, onLeave, sessionControls }) {
   const playerCount = room.settings?.playerCount ?? room.players?.length ?? 0;
   const players = room.players ?? [];
   const connectedCount = players.filter((player) => player?.connected).length;
@@ -1241,7 +1300,7 @@ function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomS
     drawing: hasDrawn ? "Card drawn. Waiting for the other players…" : "Draw one card to decide who leads.",
     starting: "Starter selected. Dealing the first hand…",
     playing: "Game is syncing…",
-    reconnecting: "Reconnecting to your room… Your seat is reserved for two hours.",
+    reconnecting: "Reconnecting to your room… Your seat is reserved for the selected reconnect window.",
     disconnected: "Connection lost. Check that the room server is running."
   }[room.status] ?? "Online room";
   return (
@@ -1251,6 +1310,7 @@ function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomS
         <section className="room-lobby-card">
           <p className="eyebrow">ONLINE ROOM · {room.status.toUpperCase()}</p>
           <h1>{room.isHost ? "Invite your players." : "You’re in the room."}</h1>
+          {sessionControls}
           <p className="draw-instructions">{statusText}</p>
           {room.code && (
             <div className="room-invite">
@@ -1287,7 +1347,7 @@ function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomS
           )}
           <p className="error-message" role="alert">{error}</p>
           <div className="room-actions room-leave-actions">
-            <button type="button" className="text-button" onClick={onLeave}>{room.isHost ? "Cancel room" : "Leave room"}</button>
+            <button type="button" className="text-button" onClick={onLeave}>Leave room</button>
           </div>
         </section>
       </main>

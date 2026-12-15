@@ -3,12 +3,17 @@ import { createServer } from "node:http";
 import { extname, resolve, sep } from "node:path";
 import { WebSocketServer } from "ws";
 import { createRoomService } from "./server/roomService.js";
+import { createRoomStore } from "./server/roomStore.js";
 
 const port = Number(process.env.PORT) || 5173;
 const production = process.env.NODE_ENV === "production" ||
   process.env.PORT !== undefined || process.argv.includes("--production");
 const distDirectory = resolve("dist");
-const roomService = createRoomService();
+const roomStore = createRoomStore(process.env.ROOM_STATE_PATH || resolve(".data/rooms.json"));
+const roomService = createRoomService({
+  initialRooms: roomStore.load(),
+  onRoomsChanged: (rooms) => roomStore.save(rooms)
+});
 const mimeTypes = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",

@@ -420,3 +420,9 @@ input, select, .player-input, .team-name-row input { font-size: 1rem; }
 .round-scores thead th, .round-scores small { color: #a4afa6; }
 .round-gain { color: #a8d6a4; }
 .round-loss { color: #f3aaa1; }
+
+.session-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; font-size: .875rem; color: #a4afa6; }
+.confirm-dialog { width: min(100%, 520px); background: #1b2422; border: 1px solid var(--line); border-radius: 12px; padding: 24px; color: #f0f1e9; }
+.confirm-dialog p { line-height: 1.6; }
+.confirm-dialog select { display: block; width: 100%; margin: 10px 0 20px; padding: 12px; color: inherit; background: #111717; border: 1px solid var(--line); border-radius: 6px; }
+.confirm-dialog .room-actions { flex-wrap: wrap; }
