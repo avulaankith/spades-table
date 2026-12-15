@@ -26,7 +26,7 @@ function compareCards(first, second) {
   return first.value - second.value || SUITS.indexOf(first.suit) - SUITS.indexOf(second.suit);
 }
 
-export function createRoomService({ reconnectGraceMs = 5 * 60_000 } = {}) {
+export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000 } = {}) {
   const rooms = new Map();
   const connections = new Map();
 

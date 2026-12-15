@@ -866,7 +866,7 @@ function App() {
       <main>
         <section className="game-view">
           {room && (roomError || room.players?.some((player) => player && !player.connected)) && (
-            <p className="mode-note" role="status">{roomError || "A player is reconnecting. Their seat is reserved for five minutes."}</p>
+            <p className="mode-note" role="status">{roomError || "A player is reconnecting. Their seat is reserved for two hours."}</p>
           )}
           <div className="game-header">
             <div>
@@ -1220,7 +1220,7 @@ function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomS
     drawing: hasDrawn ? "Card drawn. Waiting for the other players…" : "Draw one card to decide who leads.",
     starting: "Starter selected. Dealing the first hand…",
     playing: "Game is syncing…",
-    reconnecting: "Reconnecting to your room… Your seat is reserved for five minutes.",
+    reconnecting: "Reconnecting to your room… Your seat is reserved for two hours.",
     disconnected: "Connection lost. Check that the room server is running."
   }[room.status] ?? "Online room";
   return (

@@ -4,7 +4,7 @@
 
 Hosted on Render with the app and multiplayer server together. Open the link on your phone, iPad, or laptop to play locally or create an online room and invite friends.
 
-A React + Vite Spades game with local pass-and-play and online invite rooms. Online rooms use a Node.js WebSocket service; each remote player receives only their own hand. The room creator's browser coordinates the game, so online games are best for trusted groups and end if the host explicitly leaves. Temporary connection drops reserve each seat for five minutes; returning to the open tab reconnects automatically. Room credentials are kept in tab session storage so refreshing the same tab can restore the room and the last synced game within the reconnect window. Opening a shared invite does not restore a saved host session. Closing the tab or clearing browser storage can lose those credentials.
+A React + Vite Spades game with local pass-and-play and online invite rooms. Online rooms use a Node.js WebSocket service; each remote player receives only their own hand. The room creator's browser coordinates the game, so online games are best for trusted groups and end if the host explicitly leaves. Temporary connection drops reserve each seat for two hours; returning to the open tab reconnects automatically. Room credentials are kept in tab session storage so refreshing the same tab can restore the room and the last synced game within the reconnect window. Opening a shared invite does not restore a saved host session. Closing the tab or clearing browser storage can lose those credentials.
 
 ## Run locally
 

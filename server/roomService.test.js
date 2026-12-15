@@ -282,6 +282,27 @@ test("host resumes a starter selection completed while disconnected", () => {
   service.handleMessage(resumed, { type: "leave" });
 });
 
+test("default sessions allow reconnecting for two hours and expire at the deadline", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const service = createRoomService();
+  const host = createSocket();
+  const guest = createSocket();
+  const code = createTwoPlayerRoom(service, host, guest);
+  const resumeToken = host.messages.at(-1).resumeToken;
+  service.disconnect(host);
+  t.mock.timers.tick(2 * 60 * 60_000 - 1);
+  assert.equal(guest.messages.at(-1).type, "roomState");
+  const resumed = createSocket();
+  service.handleMessage(resumed, { type: "resumeRoom", code, resumeToken });
+  assert.equal(resumed.messages.at(-1).isHost, true);
+  service.disconnect(resumed);
+  t.mock.timers.tick(2 * 60 * 60_000);
+  assert.equal(guest.messages.at(-1).type, "roomClosed");
+  const expired = createSocket();
+  service.handleMessage(expired, { type: "resumeRoom", code, resumeToken });
+  assert.equal(expired.messages.at(-1).type, "roomClosed");
+});
+
 test("expired host sessions close the room, while explicit leave closes it immediately", async () => {
   const service = createRoomService({ reconnectGraceMs: 10 });
   const host = createSocket();
