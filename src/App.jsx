@@ -110,6 +110,24 @@ function App() {
   const [error, setError] = useState("");
   const [confirmEnd, setConfirmEnd] = useState(false);
   const socketRef = useRef(null);
+  const resumeRef = useRef(null);
+  const reconnectTimerRef = useRef(null);
+  const reconnectRef = useRef(null);
+  const gameRef = useRef(null);
+  gameRef.current = game;
+
+  useEffect(() => {
+    const resume = () => {
+      if (document.visibilityState === "visible") reconnectRef.current?.();
+    };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("online", resume);
+    return () => {
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("online", resume);
+      clearTimeout(reconnectTimerRef.current);
+    };
+  }, []);
   const tableSeatsRef = useRef(null);
   const roomRef = useRef(null);
   const roomSetupRef = useRef(null);
@@ -254,17 +272,28 @@ function App() {
 
   function connectToRoom(message, setup = null) {
     setRoomError("");
-    roomSetupRef.current = setup;
-    const isHost = message.type === "createRoom";
-    const connectingRoom = { status: "connecting", isHost, players: [], settings: message.settings ?? null };
+    clearTimeout(reconnectTimerRef.current);
+    const resuming = message.type === "resumeRoom";
+    if (!resuming) roomSetupRef.current = setup;
+    const isHost = resuming ? roomRef.current?.isHost : message.type === "createRoom";
+    const connectingRoom = resuming
+      ? { ...roomRef.current, status: "reconnecting" }
+      : { status: "connecting", isHost, players: [], settings: message.settings ?? null };
     roomRef.current = connectingRoom;
     setRoom(connectingRoom);
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const socketUrl = import.meta.env.VITE_WS_URL || `${protocol}//${window.location.host}/ws`;
+    const previousSocket = socketRef.current;
     const socket = new WebSocket(socketUrl);
     socketRef.current = socket;
+    previousSocket?.close();
+    let awaitingResume = resuming;
+    const connectionTimeout = window.setTimeout(() => {
+      if (socketRef.current === socket) socket.close();
+    }, 10_000);
     socket.addEventListener("open", () => socket.send(JSON.stringify(message)));
     socket.addEventListener("message", (event) => {
+      if (socketRef.current !== socket) return;
       let response;
       try {
         response = JSON.parse(event.data);
@@ -273,19 +302,29 @@ function App() {
         return;
       }
       if (response.type === "roomState") {
+        clearTimeout(connectionTimeout);
         const nextRoom = {
           ...response.room,
           seatIndex: response.seatIndex,
           isHost: response.isHost
         };
+        resumeRef.current = { type: "resumeRoom", code: response.room.code, resumeToken: response.resumeToken };
         roomRef.current = nextRoom;
         setRoom(nextRoom);
+        setRoomError("");
+        if (awaitingResume && response.isHost && gameRef.current) {
+          // The host retains the complete game, including hands hidden from room snapshots.
+          socket.send(JSON.stringify({ type: "sync", game: gameRef.current }));
+        }
+        awaitingResume = false;
         if (!response.isHost && response.game) setGame(response.game);
       } else if (response.type === "playerAction" && isHost) {
         remoteActionRef.current?.(response.playerIndex, response.action);
       } else if (response.type === "starterSelected" && isHost) {
-        startOnlineGame(response);
+        if (!gameRef.current) startOnlineGame(response);
       } else if (response.type === "roomClosed") {
+        resumeRef.current = null;
+        clearTimeout(reconnectTimerRef.current);
         socket.close();
         socketRef.current = null;
         roomRef.current = null;
@@ -297,18 +336,28 @@ function App() {
       }
     });
     socket.addEventListener("error", () => {
+      if (socketRef.current !== socket) return;
       setRoomError("Could not connect to the room server.");
     });
     socket.addEventListener("close", () => {
+      clearTimeout(connectionTimeout);
       if (socketRef.current !== socket) return;
       socketRef.current = null;
       if (roomRef.current) {
-        roomRef.current = { ...roomRef.current, status: "disconnected" };
+        roomRef.current = { ...roomRef.current, status: resumeRef.current ? "reconnecting" : "disconnected" };
         setRoom(roomRef.current);
-        setRoomError("Disconnected from the room server.");
+        setRoomError(resumeRef.current ? "Reconnecting to your room…" : "Disconnected from the room server.");
+        if (resumeRef.current) {
+          reconnectTimerRef.current = window.setTimeout(() => reconnectRef.current?.(), 2000);
+        }
       }
     });
   }
+
+  reconnectRef.current = () => {
+    if (!resumeRef.current || socketRef.current?.readyState === WebSocket.CONNECTING) return;
+    connectToRoom(resumeRef.current);
+  };
 
   function createOnlineRoom() {
     const cleanNames = names.map((name, index) => name.trim() || `Player ${index + 1}`);
@@ -395,6 +444,8 @@ function App() {
   }
 
   function leaveRoom() {
+    resumeRef.current = null;
+    clearTimeout(reconnectTimerRef.current);
     const socket = socketRef.current;
     if (socket?.readyState === WebSocket.OPEN) sendRoomMessage({ type: "leave" });
     socketRef.current = null;
@@ -731,7 +782,7 @@ function App() {
                   {playMode === "create" ? "Create online room" : "Draw for first turn"} <span>→</span>
                 </button>
               </div>
-              <p className="error-message" role="alert">{error}</p>
+              <p className="error-message" role="alert">{error || roomError}</p>
                 </>
               )}
             </section>
@@ -765,6 +816,9 @@ function App() {
       <Header online={Boolean(room)} onHome={goHome} />
       <main>
         <section className="game-view">
+          {room && (roomError || room.players?.some((player) => player && !player.connected)) && (
+            <p className="mode-note" role="status">{roomError || "A player is reconnecting. Their seat is reserved for five minutes."}</p>
+          )}
           <div className="game-header">
             <div>
               <p className="eyebrow">{isGameEnd ? "GAME COMPLETE" : `ROUND ${String(roundNumber).padStart(2, "0")} · ${game.roundCards} CARDS`}</p>
@@ -1104,7 +1158,7 @@ function DrawFirstTurnView({ setup, onHome, onPickCard, onPickRandom, onCancel }
 function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomStarter, onCopyLink, onLeave }) {
   const playerCount = room.settings?.playerCount ?? room.players?.length ?? 0;
   const players = room.players ?? [];
-  const connectedCount = players.filter(Boolean).length;
+  const connectedCount = players.filter((player) => player?.connected).length;
   const full = playerCount > 0 && connectedCount === playerCount;
   const hasDrawn = Boolean(room.draws?.[room.seatIndex]);
   const statusText = {
@@ -1117,6 +1171,7 @@ function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomS
     drawing: hasDrawn ? "Card drawn. Waiting for the other players…" : "Draw one card to decide who leads.",
     starting: "Starter selected. Dealing the first hand…",
     playing: "Game is syncing…",
+    reconnecting: "Reconnecting to your room… Your seat is reserved for five minutes.",
     disconnected: "Connection lost. Check that the room server is running."
   }[room.status] ?? "Online room";
   return (
@@ -1141,7 +1196,7 @@ function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomS
               return (
                 <div className="room-player-row" key={index}>
                   <span className="room-seat-number">{String(index + 1).padStart(2, "0")}</span>
-                  <span>{player?.name ?? "Waiting for a player…"}</span>
+                  <span>{player ? `${player.name}${player.connected ? "" : " · reconnecting…"}` : "Waiting for a player…"}</span>
                   {room.settings.teamNames?.length > 0 && <span className={`seat-team team-${index % 2}`}>{room.settings.teamNames[index % 2]}</span>}
                   {index === room.seatIndex && <b>YOU</b>}
                   {card && <span className={`room-drawn-card${isRed(card.suit) ? " red" : ""}`}>{card.rank}{card.suit}</span>}

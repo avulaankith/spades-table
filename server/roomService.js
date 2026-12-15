@@ -26,12 +26,12 @@ function compareCards(first, second) {
   return first.value - second.value || SUITS.indexOf(first.suit) - SUITS.indexOf(second.suit);
 }
 
-export function createRoomService() {
+export function createRoomService({ reconnectGraceMs = 5 * 60_000 } = {}) {
   const rooms = new Map();
   const connections = new Map();
 
   function send(socket, message) {
-    if (socket.readyState === 1) socket.send(JSON.stringify(message));
+    if (socket?.readyState === 1) socket.send(JSON.stringify(message));
   }
 
   function createCode() {
@@ -58,7 +58,7 @@ export function createRoomService() {
       code: room.code,
       settings: room.settings,
       status: room.status,
-      players: room.seats.map((seat) => seat ? { name: seat.name, connected: true } : null),
+      players: room.seats.map((seat) => seat ? { name: seat.name, connected: seat.socket?.readyState === 1 } : null),
       draws: room.draws
     };
     room.seats.forEach((seat, seatIndex) => {
@@ -68,6 +68,7 @@ export function createRoomService() {
         room: publicRoom,
         seatIndex,
         isHost: seatIndex === 0,
+        resumeToken: seat.resumeToken,
         game: room.game ? privateGame(room.game, seatIndex) : null
       });
     });
@@ -86,7 +87,8 @@ export function createRoomService() {
   function removeRoom(room, reason) {
     rooms.delete(room.code);
     room.seats.forEach((seat) => {
-      if (!seat || seat.socket === room.host) return;
+      if (!seat) return;
+      clearTimeout(seat.disconnectTimer);
       send(seat.socket, { type: "roomClosed", reason });
       connections.delete(seat.socket);
     });
@@ -117,7 +119,7 @@ export function createRoomService() {
 
     const code = createCode();
     const seats = Array(playerCount).fill(null);
-    seats[0] = { name: hostName, socket };
+    seats[0] = { name: hostName, socket, resumeToken: randomBytes(24).toString("hex") };
     const room = {
       code,
       host: socket,
@@ -140,10 +142,10 @@ export function createRoomService() {
     const room = rooms.get(code);
     if (!name) return fail(socket, "Enter your name to join.");
     if (!room) return fail(socket, "Room not found. Check the code and try again.");
-    if (room.status === "starting") return fail(socket, "This room is starting. Try again in a moment.");
+    if (room.status !== "lobby") return fail(socket, "This game has already started.");
     const seatIndex = room.seats.findIndex((seat) => seat === null);
     if (seatIndex < 0) return fail(socket, "This room is full.");
-    room.seats[seatIndex] = { name, socket };
+    room.seats[seatIndex] = { name, socket, resumeToken: randomBytes(24).toString("hex") };
     connections.set(socket, { code, seatIndex, isHost: false });
     publish(room);
   }
@@ -152,6 +154,7 @@ export function createRoomService() {
     const connection = connections.get(socket);
     const room = connection && rooms.get(connection.code);
     if (!room?.game || connection.isHost) return fail(socket, "That action is not available.");
+    if (room.host?.readyState !== 1) return fail(socket, "The host is reconnecting. Try again when they return.");
     const action = message.action;
     const expectedSeat = room.game.phase === "bidding"
       ? room.game.bidIndex
@@ -199,7 +202,7 @@ export function createRoomService() {
   function handleStartDraw(socket) {
     const room = hostRoom(socket);
     if (!room || room.status !== "lobby") return fail(socket, "The room is not ready to start.");
-    if (room.seats.some((seat) => !seat)) return fail(socket, "Wait for every player to join first.");
+    if (room.seats.some((seat) => seat?.socket?.readyState !== 1)) return fail(socket, "Wait for every player to join first.");
     room.status = "drawing";
     room.drawDeck = shuffledDeck(room.settings.deckCount);
     room.draws = Array(room.settings.playerCount).fill(null);
@@ -233,7 +236,7 @@ export function createRoomService() {
   function handleRandomStarter(socket) {
     const room = hostRoom(socket);
     if (!room || room.status !== "lobby") return fail(socket, "The room is not ready to start.");
-    if (room.seats.some((seat) => !seat)) return fail(socket, "Wait for every player to join first.");
+    if (room.seats.some((seat) => seat?.socket?.readyState !== 1)) return fail(socket, "Wait for every player to join first.");
     const starterIndex = randomBytes(4).readUInt32BE() % room.settings.playerCount;
     room.status = "starting";
     room.starter = { starterIndex, card: null, randomTieBreak: false };
@@ -245,6 +248,7 @@ export function createRoomService() {
     switch (message.type) {
       case "createRoom": return handleCreate(socket, message);
       case "joinRoom": return handleJoin(socket, message);
+      case "resumeRoom": return handleResume(socket, message);
       case "action": return handleAction(socket, message);
       case "startDraw": return handleStartDraw(socket);
       case "drawCard": return handleDrawCard(socket);
@@ -259,24 +263,55 @@ export function createRoomService() {
         publish(room);
         return;
       }
-      case "leave": return disconnect(socket);
+      case "leave": return disconnect(socket, true);
       default: return fail(socket, "Unknown room message.");
     }
   }
 
-  function disconnect(socket) {
+  function handleResume(socket, message) {
+    if (connections.has(socket)) return fail(socket, "You are already in a room.");
+    const room = rooms.get(message.code);
+    const seatIndex = room?.seats.findIndex((seat) => seat &&
+      typeof message.resumeToken === "string" && seat.resumeToken === message.resumeToken) ?? -1;
+    if (seatIndex < 0) {
+      return send(socket, { type: "roomClosed", reason: "This room session expired. Create or join a new room." });
+    }
+    const seat = room.seats[seatIndex];
+    clearTimeout(seat.disconnectTimer);
+    const previousSocket = seat.socket;
+    connections.delete(previousSocket);
+    seat.socket = socket;
+    if (seatIndex === 0) room.host = socket;
+    connections.set(socket, { code: room.code, seatIndex, isHost: seatIndex === 0 });
+    previousSocket?.close?.();
+    publish(room);
+    if (seatIndex === 0 && room.status === "starting") {
+      send(socket, { type: "starterSelected", ...room.starter });
+    }
+  }
+
+  function disconnect(socket, intentional = false) {
     const connection = connections.get(socket);
     if (!connection) return;
     connections.delete(socket);
     const room = rooms.get(connection.code);
-    if (!room) return;
-    if (connection.isHost) {
-      removeRoom(room, "The host left the room.");
-      return;
-    }
-    if (room.seats[connection.seatIndex]?.socket === socket) {
-      room.seats[connection.seatIndex] = null;
-      room.draws[connection.seatIndex] = null;
+    const seat = room?.seats[connection.seatIndex];
+    if (!seat || seat.socket !== socket) return;
+    seat.socket = null;
+    if (connection.isHost) room.host = null;
+    const expire = () => {
+      if (connection.isHost || room.status !== "lobby") {
+        removeRoom(room, connection.isHost ? "The host left the room." : "A player left the game.");
+      } else {
+        room.seats[connection.seatIndex] = null;
+        room.draws[connection.seatIndex] = null;
+        publish(room);
+      }
+    };
+    if (intentional) expire();
+    else {
+      seat.disconnectTimer = setTimeout(expire, reconnectGraceMs);
+      seat.disconnectTimer.unref?.();
       publish(room);
     }
   }
