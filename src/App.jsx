@@ -117,6 +117,7 @@ function App() {
   const [error, setError] = useState("");
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [showShareOptions, setShowShareOptions] = useState(false);
   const [showRoundScores, setShowRoundScores] = useState(false);
   const [sessionPrompt, setSessionPrompt] = useState(false);
   const [sessionHours, setSessionHours] = useState(2);
@@ -527,6 +528,7 @@ function App() {
   }
 
   function leaveRoom() {
+    setShowShareOptions(false);
     setShowRoundScores(false);
     setRenaming(false);
     setSessionPrompt(false);
@@ -547,6 +549,7 @@ function App() {
   }
 
   function goHome() {
+    setShowShareOptions(false);
     setShowRoundScores(false);
     if (room) { setSessionPrompt(true); return; }
     setGame(null);
@@ -639,6 +642,7 @@ function App() {
   }
 
   function newGame() {
+    setShowShareOptions(false);
     setShowRoundScores(false);
     setRenaming(false);
     if (room) {
@@ -705,6 +709,7 @@ function App() {
       ? { ...current, phase: "gameEnd", endedEarly: current.phase !== "roundEnd" }
       : current);
     setConfirmEnd(false);
+    setShowShareOptions(true);
   }
 
   if (room && !game) {
@@ -946,7 +951,13 @@ function App() {
       <main>
         {sessionControls}
         {roomError && <p role="status">{roomError}</p>}
-        <FinalScorecard game={game} onRename={() => setRenaming(true)} onNewGame={!room || room.isHost ? newGame : null} />
+        <FinalScorecard
+          game={game}
+          onRename={() => setRenaming(true)}
+          onNewGame={!room || room.isHost ? newGame : null}
+          showShareOptions={showShareOptions}
+          onDismissShareOptions={() => setShowShareOptions(false)}
+        />
       </main>
       {renameDialog}
       <Footer />

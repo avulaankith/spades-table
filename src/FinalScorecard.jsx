@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { scorecardData, scorecardText, scorecardImage } from "./scorecard.js";
 import RoundScoreHistory from "./RoundScoreHistory.jsx";
 
-export default function FinalScorecard({ game, onRename, onNewGame }) {
+export default function FinalScorecard({ game, onRename, onNewGame, showShareOptions = false, onDismissShareOptions }) {
   const { ranked, winners, rounds, note } = scorecardData(game);
   const [file, setFile] = useState(null);
   const [status, setStatus] = useState("");
@@ -23,12 +23,17 @@ export default function FinalScorecard({ game, onRename, onNewGame }) {
         await navigator.share({ title: "Spades Table scorecard", text: scorecardText(game) });
       }
       setStatus("Scorecard shared.");
+      onDismissShareOptions?.();
     } catch (error) {
       if (error.name !== "AbortError") setStatus("Sharing wasn’t available. Try Download image or Copy scores.");
     }
   }
   async function copy() {
-    try { await navigator.clipboard.writeText(scorecardText(game)); setStatus("Scores copied. Paste them into your group chat."); }
+    try {
+      await navigator.clipboard.writeText(scorecardText(game));
+      setStatus("Scores copied. Paste them into your group chat.");
+      onDismissShareOptions?.();
+    }
     catch { setStatus("Copy wasn’t available. Try Download image or Print / PDF."); }
   }
   function download() {
@@ -40,6 +45,7 @@ export default function FinalScorecard({ game, onRename, onNewGame }) {
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setStatus("Scorecard image downloaded.");
+    onDismissShareOptions?.();
   }
   const hasScores = rounds.length || ranked.some(entry => entry.score !== 0 || entry.bags !== 0);
   return (
@@ -58,7 +64,29 @@ export default function FinalScorecard({ game, onRename, onNewGame }) {
         <button type="button" className="text-button" onClick={onRename}>Rename players</button>
         {onNewGame && <button type="button" className="text-button" onClick={onNewGame}>New game</button>}
       </div>
-      <p className="scorecard-status" role="status">{status}</p>
+      {!showShareOptions && <p className="scorecard-status" role="status">{status}</p>}
+      {showShareOptions && (
+        <div className="modal-backdrop">
+          <section className="confirm-modal share-options" role="dialog" aria-modal="true" aria-labelledby="share-options-title">
+            <p className="eyebrow">GAME FINISHED</p>
+            <h2 id="share-options-title">Share your scorecard?</h2>
+            <p>Choose how you’d like to share the final scores.</p>
+            <div className="share-options-actions">
+              <button type="button" autoFocus className="primary-button compact-button" onClick={share}>Share scorecard</button>
+              <button type="button" className="text-button" onClick={copy}>Copy scores</button>
+              <button type="button" className="text-button" disabled={!file} onClick={download}>
+                {file ? "Download image" : "Preparing image…"}
+              </button>
+              <button type="button" className="text-button" onClick={() => {
+                onDismissShareOptions?.();
+                window.print();
+              }}>Print / PDF</button>
+            </div>
+            <p className="share-options-status" role="status">{status}</p>
+            <button type="button" className="text-button share-options-dismiss" onClick={onDismissShareOptions}>Not now</button>
+          </section>
+        </div>
+      )}
       <div className="scorecard-table-wrap" tabIndex={0} role="region" aria-label="Final standings">
         <table>
           <thead><tr><th scope="col">Place</th><th scope="col">{game.teams.length ? "Team / players" : "Player"}</th><th scope="col">Score</th><th scope="col">Bags</th></tr></thead>
