@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   canPlay,
   completeRound,
@@ -993,7 +994,7 @@ function App() {
                 <span title={game.teams.length ? "Sets won in the current game" : "Tricks taken this round"}>
                   {game.teams.length ? "Sets" : "Tricks"}
                 </span>
-                <span title="Total bags accumulated">Bags</span>
+                <span title="Bags carried forward; pending bags are shown during play">Bags</span>
                 <span title="Completed-round score">Score</span>
                 <span title="Completed score; updates when the round is scored">Live</span>
               </div>
@@ -1008,7 +1009,7 @@ function App() {
                     >
                       {game.teams.length ? entry.setsWon : entry.tricks}
                     </span>
-                    <span className="score-value" title="Total bags accumulated">{entry.bags}</span>
+                    <span className="score-value" title="Bags carried forward; pending bags are shown during play">{entry.bags}</span>
                     <span className="score-total" title="Score from completed rounds">{entry.score}</span>
                     <span className="score-live" title="Completed score; updates when the round is scored">{entry.liveScore ?? "—"}</span>
                   </div>
@@ -1017,8 +1018,8 @@ function App() {
               <div className="score-footnote">{game.endedEarly
                 ? "Game ended early. Final scores include completed rounds only."
                 : game.teams.length
-                ? "Non-Nil tricks count toward the contract. Regular Nil scores 0; sets won add bags only. Every 5 bags costs 50 points. Live updates after the round is scored."
-                : "Regular Nil scores 0; sets won add bags only. Every 5 cumulative bags costs 50 points. Live updates after the round is scored."}</div>
+                ? "Non-Nil tricks count toward the contract. Regular Nil scores 0; sets won add bags only. Every 5 bags costs 50 points and removes those 5 bags. Live updates after the round is scored."
+                : "Regular Nil scores 0; sets won add bags only. Every 5 bags costs 50 points and removes those 5 bags. Live updates after the round is scored."}</div>
               <section className="round-scores" aria-label="Round score history">
                 <h3>Round scores</h3>
                 <p>Change includes penalties. Bags carry separately.</p>
@@ -1035,7 +1036,7 @@ function App() {
                             <td>{entry.previousScore}</td>
                             <td className={entry.points < 0 ? "round-loss" : "round-gain"}>{entry.points > 0 ? "+" : ""}{entry.points}</td>
                             <td>{entry.score}</td>
-                            <td>{entry.bags} <small>(+{entry.bagsAdded})</small></td>
+                            <td>{entry.bags % 5} <small>(+{entry.bagsAdded}{entry.bagsRemoved ? `, −${entry.bagsRemoved} used` : ""})</small></td>
                           </tr>
                         ))}</tbody>
                       </table>
@@ -1462,24 +1463,37 @@ export default App;
 function RenamePlayersDialog({ players, ownSeat, onSave, onCancel }) {
   const [index, setIndex] = useState(ownSeat ?? 0);
   const [name, setName] = useState(players[ownSeat ?? 0].name);
-  return (
-    <div className="modal-backdrop">
-      <form className="confirm-dialog rename-dialog" role="dialog" aria-modal="true" aria-labelledby="rename-title"
-        onKeyDown={event => { if (event.key === "Escape") onCancel(); }}
-        onSubmit={event => { event.preventDefault(); if (name.trim()) onSave(index, name.trim()); }}>
+  const dialogRef = useRef(null);
+  const inputRef = useRef(null);
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    inputRef.current.focus();
+    inputRef.current.select();
+    return () => dialog.close();
+  }, []);
+  return createPortal(
+    <dialog ref={dialogRef} className="confirm-dialog rename-dialog" aria-labelledby="rename-title"
+      onCancel={event => { event.preventDefault(); onCancel(); }}>
+      <form onSubmit={event => { event.preventDefault(); if (name.trim()) onSave(index, name.trim()); }}>
         <h2 id="rename-title">Rename a player</h2>
         <p>Scores and bags stay with the same seat. Recorded rounds will show the updated name.</p>
         <label htmlFor="rename-seat">Player</label>
-        <select id="rename-seat" value={index} onChange={event => { const next = Number(event.target.value); setIndex(next); setName(players[next].name); }}>
-          {players.map((player, i) => (ownSeat === null || ownSeat === i) && <option key={i} value={i}>{i + 1}. {player.name}</option>)}
+        <select id="rename-seat" value={index} onChange={event => {
+          const next = Number(event.target.value);
+          setIndex(next);
+          setName(players[next].name);
+          inputRef.current.focus();
+        }}>
+          {players.map((player, i) => (ownSeat == null || ownSeat === i) && <option key={i} value={i}>{i + 1}. {player.name}</option>)}
         </select>
         <label htmlFor="rename-name">New name</label>
-        <input id="rename-name" autoFocus required maxLength={18} value={name} onChange={event => setName(event.target.value)} />
+        <input ref={inputRef} id="rename-name" autoFocus autoComplete="off" required maxLength={18} value={name} onChange={event => setName(event.target.value)} />
         <div className="room-actions">
           <button type="button" className="text-button" onClick={onCancel}>Cancel</button>
           <button type="submit" className="primary-button compact-button" disabled={!name.trim()}>Save name</button>
         </div>
       </form>
-    </div>
+    </dialog>, document.body
   );
 }

@@ -1,6 +1,6 @@
 export function scorecardData(game) {
   const entries = (game.teams.length ? game.teams : game.players).map((entry, index) => ({
-    name: entry.name, score: entry.score, bags: entry.bags, index,
+    name: entry.name, score: entry.score, bags: entry.bags % 5, index,
     members: game.teams.length ? game.players.filter(player => player.teamIndex === index).map(player => player.name).join(" · ") : ""
   }));
   const ranked = [...entries].sort((a, b) => b.score - a.score);
@@ -44,7 +44,7 @@ export function scorecardSvg(game) {
     y += 38;
     for (const entry of round.entries) {
       text(65, y, entry.name, 22);
-      text(490, y, `${entry.points > 0 ? "+" : ""}${entry.points} → ${entry.score} pts · ${entry.bags} bags`, 22);
+      text(490, y, `${entry.points > 0 ? "+" : ""}${entry.points} → ${entry.score} pts · ${entry.bags % 5} bags`, 22);
       y += 38;
     }
     y += 32;

@@ -1,23 +1,23 @@
+function bagResult(previousBags, bagsAdded) {
+  // Older saved games kept cumulative bags after charging their penalties.
+  // Retain only their remainder so those penalties are not charged twice.
+  const pendingBags = previousBags % 5 + bagsAdded;
+  const bagsRemoved = Math.floor(pendingBags / 5) * 5;
+  return { bags: pendingBags % 5, pendingBags, bagsAdded, bagsRemoved, bagPenalty: bagsRemoved * 10 };
+}
+
 function individualRoundResult(player) {
-  if (player.bid === null) return { points: null, bags: player.bags };
+  const bagsAdded = player.bid === 0 && !player.blindNil
+    ? player.tricks
+    : player.bid > 0 ? Math.max(0, player.tricks - player.bid) : 0;
+  const result = bagResult(player.bags, bagsAdded);
+  if (player.bid === null) return { ...result, points: null };
   if (player.bid === 0) {
-    if (player.blindNil) {
-      return { points: player.tricks === 0 ? 200 : -200, bags: player.bags };
-    }
-    const bags = player.bags + player.tricks;
-    const bagPenalty = (Math.floor(bags / 5) - Math.floor(player.bags / 5)) * 50;
-    return { points: 0 - bagPenalty, bags };
+    const nilPoints = player.blindNil ? (player.tricks === 0 ? 200 : -200) : 0;
+    return { ...result, points: nilPoints - result.bagPenalty };
   }
-  if (player.tricks < player.bid) {
-    return { points: -player.bid * 10, bags: player.bags };
-  }
-  const overtricks = player.tricks - player.bid;
-  const accumulatedBags = player.bags + overtricks;
-  return {
-    points: player.bid * 10 -
-      (Math.floor(accumulatedBags / 5) - Math.floor(player.bags / 5)) * 50,
-    bags: accumulatedBags
-  };
+  const contractPoints = player.tricks < player.bid ? -player.bid * 10 : player.bid * 10;
+  return { ...result, points: contractPoints - result.bagPenalty };
 }
 
 function teamRoundResult(team, members) {
@@ -39,9 +39,8 @@ function teamRoundResult(team, members) {
   } else if (bid > 0) {
     contractPoints = -bid * 10;
   }
-  const bags = team.bags + nilTricks + contractOvertricks;
-  const bagPenalty = (Math.floor(bags / 5) - Math.floor(team.bags / 5)) * 50;
-  return { points: contractPoints + nilPoints - bagPenalty, bags };
+  const result = bagResult(team.bags, nilTricks + contractOvertricks);
+  return { ...result, points: contractPoints + nilPoints - result.bagPenalty };
 }
 
 export function scoreIndividualRound(players) {
@@ -70,6 +69,9 @@ export function completeRound(game) {
   const scored = game.teams.length
     ? scoreTeamRound(game.players, game.teams)
     : { players: scoreIndividualRound(game.players), teams: game.teams };
+  const results = game.teams.length
+    ? game.teams.map((team, index) => teamRoundResult(team, game.players.filter(player => player.teamIndex === index)))
+    : game.players.map(individualRoundResult);
   const before = game.teams.length ? game.teams : game.players;
   const after = game.teams.length ? scored.teams : scored.players;
   const round = {
@@ -80,7 +82,8 @@ export function completeRound(game) {
       previousScore: before[index].score,
       points: entry.score - before[index].score,
       score: entry.score,
-      bagsAdded: entry.bags - before[index].bags,
+      bagsAdded: results[index].bagsAdded,
+      bagsRemoved: results[index].bagsRemoved,
       bags: entry.bags
     }))
   };
@@ -175,7 +178,7 @@ export function getScoreEntries(game) {
         name: player.name,
         bid: player.bid === null ? "—" : player.bid,
         tricks: player.tricks,
-        bags: currentRound?.bags ?? player.bags,
+        bags: currentRound?.pendingBags ?? player.bags % 5,
         score: player.score,
         liveScore: player.score,
         active: game.phase === "playing" && index === game.turn || game.phase === "bidding" && index === game.bidIndex,
@@ -193,7 +196,7 @@ export function getScoreEntries(game) {
       bid: allBidsSubmitted ? submitted.reduce((total, player) => total + (player.bid || 0), 0) : "—",
       tricks: members.reduce((total, player) => total + player.tricks, 0),
       setsWon: team.setsWon ?? 0,
-      bags: currentRound?.bags ?? team.bags,
+      bags: currentRound?.pendingBags ?? team.bags % 5,
       score: team.score,
       liveScore: team.score,
       active: members.some((player) =>

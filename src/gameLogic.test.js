@@ -36,7 +36,7 @@ test("round history captures score changes and bags once per completed round", (
   };
   const first = completeRound(game);
   assert.deepEqual(first.scoreHistory, [{ roundNumber: 1, cards: 4, entries: [{
-    name: "A", previousScore: -30, points: 20, score: -10, bagsAdded: 2, bags: 2
+    name: "A", previousScore: -30, points: 20, score: -10, bagsAdded: 2, bagsRemoved: 0, bags: 2
   }] }]);
   assert.equal(completeRound(first), first);
   assert.equal(game.scoreHistory, undefined);
@@ -45,7 +45,7 @@ test("round history captures score changes and bags once per completed round", (
   assert.equal(next.scoreHistory.length, 2);
   assert.deepEqual(next.scoreHistory[0], first.scoreHistory[0]);
   assert.deepEqual(next.scoreHistory[1].entries[0], {
-    name: "A", previousScore: -10, points: -30, score: -40, bagsAdded: 3, bags: 5
+    name: "A", previousScore: -10, points: -30, score: -40, bagsAdded: 3, bagsRemoved: 5, bags: 0
   });
 });
 
@@ -57,7 +57,7 @@ test("team round history records shared totals and survives serialization", () =
       { name: "B", teamIndex: 0, bid: 0, tricks: 0 }]
   });
   assert.deepEqual(JSON.parse(JSON.stringify(result)).scoreHistory[0].entries, [{
-    name: "Team", previousScore: 10, points: -40, score: -30, bagsAdded: 1, bags: 5
+    name: "Team", previousScore: 10, points: -40, score: -30, bagsAdded: 1, bagsRemoved: 5, bags: 0
   }]);
 });
 
@@ -92,7 +92,7 @@ test("team bags carry forward without adding points to negative or positive scor
 
     const third = scoreTeamRound(players, second.teams);
     assert.equal(third.teams[0].score, score + 60 - 50);
-    assert.equal(third.teams[0].bags, 6);
+    assert.equal(third.teams[0].bags, 1);
   }
 });
 
@@ -106,10 +106,31 @@ test("individual overtricks trigger a 50-point penalty at five bags", () => {
   }]);
 
   assert.equal(player.score, -40);
-  assert.equal(player.bags, 5);
+  assert.equal(player.bags, 0);
 });
 
-test("bag tally stays cumulative after a five-bag penalty", () => {
+test("bag penalties consume each group of five and carry only the remainder", () => {
+  for (const [tricks, points, bags] of [[5, -50, 0], [7, -50, 2], [12, -100, 2]]) {
+    const [player] = scoreIndividualRound([{ name: "Nil", score: 0, bags: 0, bid: 0, tricks }]);
+    assert.equal(player.score, points);
+    assert.equal(player.bags, bags);
+    const [next] = scoreIndividualRound([{ ...player, bid: 1, tricks: 1 }]);
+    assert.equal(next.score, points + 10);
+    assert.equal(next.bags, bags);
+  }
+});
+
+test("team penalties consume bags once, including bags from nil players", () => {
+  const players = [{ name: "A", teamIndex: 0, bid: 1, tricks: 4 }, { name: "B", teamIndex: 0, bid: 0, tricks: 5 }];
+  const first = scoreTeamRound(players, [{ name: "Team", score: 100, bags: 4 }]);
+  assert.equal(first.teams[0].score, 10);
+  assert.equal(first.teams[0].bags, 2);
+  const second = scoreTeamRound([{ ...players[0], tricks: 1 }, { ...players[1], tricks: 0 }], first.teams);
+  assert.equal(second.teams[0].score, 20);
+  assert.equal(second.teams[0].bags, 2);
+});
+
+test("legacy cumulative bags normalize without repeating a paid penalty", () => {
   const [player] = scoreIndividualRound([{
     name: "Player",
     score: -50,
@@ -119,7 +140,7 @@ test("bag tally stays cumulative after a five-bag penalty", () => {
   }]);
 
   assert.equal(player.score, -40);
-  assert.equal(player.bags, 6);
+  assert.equal(player.bags, 1);
 });
 
 test("team bags are shared and regular nil adds no bonus", () => {
@@ -129,7 +150,7 @@ test("team bags are shared and regular nil adds no bonus", () => {
   ], [{ name: "Team", score: 0, bags: 4 }]);
 
   assert.equal(result.teams[0].score, -40);
-  assert.equal(result.teams[0].bags, 5);
+  assert.equal(result.teams[0].bags, 0);
 });
 
 test("nil tricks do not count toward the team contract and are added as bags", () => {
@@ -149,7 +170,7 @@ test("nil tricks count toward the cumulative five-bag penalty", () => {
   ], [{ name: "Team", score: 0, bags: 4 }]);
 
   assert.equal(result.teams[0].score, -40);
-  assert.equal(result.teams[0].bags, 5);
+  assert.equal(result.teams[0].bags, 0);
 });
 
 test("blind nil is worth plus or minus 200 points", () => {
@@ -300,13 +321,13 @@ test("regular nil scores zero and counts won tricks only as bags", () => {
 test("individual nil bags apply each five-bag penalty only once", () => {
   const [first] = scoreIndividualRound([{ name: "Nil", score: 100, bags: 4, bid: 0, tricks: 1 }]);
   assert.equal(first.score, 50);
-  assert.equal(first.bags, 5);
+  assert.equal(first.bags, 0);
   const [second] = scoreIndividualRound([{ ...first, tricks: 1 }]);
   assert.equal(second.score, 50);
-  assert.equal(second.bags, 6);
+  assert.equal(second.bags, 1);
   const [third] = scoreIndividualRound([{ ...second, tricks: 9 }]);
   assert.equal(third.score, -50);
-  assert.equal(third.bags, 15);
+  assert.equal(third.bags, 0);
 });
 
 test("an all-nil team earns no points for tricks and shares their bags", () => {
@@ -334,6 +355,6 @@ test("nil bags show during play but their penalty applies only after scoring", (
   assert.equal(live.bags, 5);
   assert.equal(live.liveScore, 80);
   const [completed] = getScoreEntries({ ...game, phase: "roundEnd", players: scoreIndividualRound([player]) });
-  assert.equal(completed.bags, 5);
+  assert.equal(completed.bags, 0);
   assert.equal(completed.liveScore, 30);
 });

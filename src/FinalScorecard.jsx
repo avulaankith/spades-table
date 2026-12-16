@@ -77,7 +77,7 @@ export default function FinalScorecard({ game, onRename, onNewGame }) {
           <thead><tr><th scope="col">Round</th>{(game.teams.length ? game.teams : game.players).map((entry, index) => <th scope="col" key={index}>{entry.name}</th>)}</tr></thead>
           <tbody>{rounds.map(round => <tr key={round.roundNumber}>
             <th scope="row">{round.roundNumber}<small>{round.cards} cards</small></th>
-            {round.entries.map((entry, index) => <td key={index}><strong>{entry.points > 0 ? "+" : ""}{entry.points}</strong><small>Total {entry.score} · {entry.bags} bags</small></td>)}
+            {round.entries.map((entry, index) => <td key={index}><strong>{entry.points > 0 ? "+" : ""}{entry.points}</strong><small>Total {entry.score} · {entry.bags % 5} bags{entry.bagsRemoved ? ` · ${entry.bagsRemoved} used for penalty` : ""}</small></td>)}
           </tr>)}</tbody>
         </table>
       </div> : <p>No recorded rounds to display.</p>}
