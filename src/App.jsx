@@ -11,6 +11,7 @@ import {
 } from "./gameLogic.js";
 
 import FinalScorecard from "./FinalScorecard.jsx";
+import RoundScoreHistory, { RoundScoresDialog } from "./RoundScoreHistory.jsx";
 import { readRoomSession, saveRoomSession } from "./roomSession.js";
 
 const SUITS = ["♣", "♦", "♥", "♠"];
@@ -116,6 +117,7 @@ function App() {
   const [error, setError] = useState("");
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [showRoundScores, setShowRoundScores] = useState(false);
   const [sessionPrompt, setSessionPrompt] = useState(false);
   const [sessionHours, setSessionHours] = useState(2);
   useEffect(() => {
@@ -525,6 +527,7 @@ function App() {
   }
 
   function leaveRoom() {
+    setShowRoundScores(false);
     setRenaming(false);
     setSessionPrompt(false);
     resumeRef.current = null;
@@ -544,6 +547,7 @@ function App() {
   }
 
   function goHome() {
+    setShowRoundScores(false);
     if (room) { setSessionPrompt(true); return; }
     setGame(null);
     setDrawSetup(null);
@@ -635,6 +639,7 @@ function App() {
   }
 
   function newGame() {
+    setShowRoundScores(false);
     setRenaming(false);
     if (room) {
       setSessionPrompt(true);
@@ -978,6 +983,7 @@ function App() {
                   <strong>{turnPlayer.name}</strong>
                 </span>
               )}
+              <button type="button" className="text-button" onClick={() => setShowRoundScores(true)}>Round scores ({game.scoreHistory?.length ?? 0})</button>
               <button type="button" className="text-button" onClick={() => setRenaming(true)}>Rename players</button>
               {!isGameEnd && (!room || room.isHost) && <button type="button" className="text-button" onClick={() => setConfirmEnd(true)}>Finish game</button>}
               {(!room || room.isHost) && <button type="button" className="text-button" onClick={newGame}>＋ New game</button>}
@@ -1020,30 +1026,7 @@ function App() {
                 : game.teams.length
                 ? "Non-Nil tricks count toward the contract. Regular Nil scores 0; sets won add bags only. Every 5 bags costs 50 points and removes those 5 bags. Live updates after the round is scored."
                 : "Regular Nil scores 0; sets won add bags only. Every 5 bags costs 50 points and removes those 5 bags. Live updates after the round is scored."}</div>
-              <section className="round-scores" aria-label="Round score history">
-                <h3>Round scores</h3>
-                <p>Change includes penalties. Bags carry separately.</p>
-                {!game.scoreHistory?.length && <p>Scores will appear after the first completed round.</p>}
-                {[...(game.scoreHistory ?? [])].reverse().map((round) => (
-                  <details key={round.roundNumber} open={round.roundNumber === game.scoreHistory.at(-1).roundNumber}>
-                    <summary>Round {round.roundNumber} · {round.cards} cards</summary>
-                    <div className="round-scores-scroll" tabIndex={0} role="region" aria-label={`Round ${round.roundNumber} scores`}>
-                      <table>
-                        <thead><tr><th scope="col">{game.teams.length ? "Team" : "Player"}</th><th scope="col">Before</th><th scope="col">Change</th><th scope="col">Total</th><th scope="col">Bags</th></tr></thead>
-                        <tbody>{round.entries.map((entry, index) => (
-                          <tr key={index}>
-                            <th scope="row">{entry.name}</th>
-                            <td>{entry.previousScore}</td>
-                            <td className={entry.points < 0 ? "round-loss" : "round-gain"}>{entry.points > 0 ? "+" : ""}{entry.points}</td>
-                            <td>{entry.score}</td>
-                            <td>{entry.bags % 5} <small>(+{entry.bagsAdded}{entry.bagsRemoved ? `, −${entry.bagsRemoved} used` : ""})</small></td>
-                          </tr>
-                        ))}</tbody>
-                      </table>
-                    </div>
-                  </details>
-                ))}
-              </section>
+              <RoundScoreHistory game={game} />
             </aside>
             <section className="table-area">
               <div className="table-meta">
@@ -1237,6 +1220,7 @@ function App() {
         </section>
       </main>
       {renameDialog}
+      {showRoundScores && <RoundScoresDialog game={game} onClose={() => setShowRoundScores(false)} />}
       {confirmEnd && (
         <div className="modal-backdrop">
           <section className="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="finish-game-title">

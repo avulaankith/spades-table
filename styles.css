@@ -457,3 +457,35 @@ input, select, .player-input, .team-name-row input { font-size: 1rem; }
 /* Native modal top layer keeps rename fields above the table and other overlays. */
 dialog.rename-dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; overflow-y: auto; }
 dialog.rename-dialog::backdrop { background: rgba(5, 10, 8, .76); }
+
+.round-history-scroll { overflow-x: auto; margin-top: 12px; }
+.round-scores .round-history-table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.round-scores .round-history-table th, .round-scores .round-history-table td { text-align: left; padding: 12px; min-width: 125px; white-space: normal; border-bottom: 1px solid var(--line); }
+.round-scores .round-history-table th:first-child { min-width: 90px; position: sticky; left: 0; z-index: 1; background: #1b2422; }
+.round-history-table td > span, .round-history-table small { display: block; margin-top: 4px; }
+.round-history-table td > span { white-space: nowrap; }
+.round-history-table strong { font-size: 1.1rem; }
+.round-history-dialog { width: min(1000px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; margin: auto; }
+.round-history-dialog::backdrop { background: rgba(5, 10, 8, .76); }
+.round-history-dialog-actions { display: flex; justify-content: flex-end; }
+.round-history-dialog .round-scores { border: 0; margin: 0; padding: 0; }
+@media print {
+  .round-history-dialog, .round-history-hint { display: none !important; }
+  .round-history-scroll { overflow: visible; }
+  .round-scores .round-history-table th, .round-scores .round-history-table td { min-width: 0; padding: 6px 3px; font-size: 9pt; }
+  .round-scores .round-history-table th:first-child { position: static; min-width: 0; background: white; }
+  .round-history-table .round-gain, .round-history-table .round-loss { color: black; }
+}
+
+@media (min-width: 901px) and (max-width: 1100px) {
+  .game-layout { grid-template-columns: minmax(280px, 320px) minmax(0, 1fr); }
+  .score-card { padding: 16px 14px; }
+}
+
+@media (max-width: 600px) {
+  .game-header-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .game-header-actions .turn-badge { grid-column: 1 / -1; }
+  .game-header-actions > .text-button { white-space: normal; }
+  .felt-table { height: clamp(300px, 48svh, 380px); }
+  .round-history-dialog { padding: 16px; }
+}

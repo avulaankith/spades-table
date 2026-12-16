@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { scorecardData, scorecardText, scorecardImage } from "./scorecard.js";
+import RoundScoreHistory from "./RoundScoreHistory.jsx";
 
 export default function FinalScorecard({ game, onRename, onNewGame }) {
   const { ranked, winners, rounds, note } = scorecardData(game);
@@ -70,17 +71,7 @@ export default function FinalScorecard({ game, onRename, onNewGame }) {
           ))}</tbody>
         </table>
       </div>
-      <h2>Round-by-round scores</h2>
-      <p>Each cell shows the round’s change and the total after it. Penalties are included; bags carry separately.</p>
-      {rounds.length ? <div className="scorecard-table-wrap" tabIndex={0} role="region" aria-label="Scores by round">
-        <table>
-          <thead><tr><th scope="col">Round</th>{(game.teams.length ? game.teams : game.players).map((entry, index) => <th scope="col" key={index}>{entry.name}</th>)}</tr></thead>
-          <tbody>{rounds.map(round => <tr key={round.roundNumber}>
-            <th scope="row">{round.roundNumber}<small>{round.cards} cards</small></th>
-            {round.entries.map((entry, index) => <td key={index}><strong>{entry.points > 0 ? "+" : ""}{entry.points}</strong><small>Total {entry.score} · {entry.bags % 5} bags{entry.bagsRemoved ? ` · ${entry.bagsRemoved} used for penalty` : ""}</small></td>)}
-          </tr>)}</tbody>
-        </table>
-      </div> : <p>No recorded rounds to display.</p>}
+      <RoundScoreHistory game={game} />
     </section>
   );
 }
