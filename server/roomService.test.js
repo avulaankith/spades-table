@@ -503,3 +503,52 @@ test("online rename permissions preserve scores, names survive stale host sync, 
   service.handleMessage(host, { type: "leave" });
   service.handleMessage(resumed, { type: "leave" });
 });
+
+test("pausing preserves a renamed seat and credentials for same-tab rejoining", () => {
+  const service = createRoomService();
+  const host = createSocket();
+  const guest = createSocket();
+  const code = createTwoPlayerRoom(service, host, guest);
+  service.handleMessage(guest, { type: "renamePlayer", playerIndex: 1, name: "Returning player" });
+  const resumeToken = guest.messages.at(-1).resumeToken;
+  service.handleMessage(guest, { type: "pause" });
+  const reserved = host.messages.at(-1).room.players[1];
+  assert.equal(reserved.name, "Returning player");
+  assert.equal(reserved.connected, false);
+  assert.ok(reserved.expiresAt > Date.now());
+  const resumed = createSocket();
+  service.handleMessage(resumed, { type: "resumeRoom", code, resumeToken });
+  assert.equal(resumed.messages.at(-1).seatIndex, 1);
+  assert.equal(resumed.messages.at(-1).room.players[1].name, "Returning player");
+  assert.equal(resumed.messages.at(-1).resumeToken, resumeToken);
+});
+
+test("a paused host rejoins its named seat after host transfer and a rematch", () => {
+  const service = createRoomService();
+  const host = createSocket();
+  const guest = createSocket();
+  const code = createTwoPlayerRoom(service, host, guest);
+  const token = host.messages.at(-1).resumeToken;
+  const game = { phase: "gameEnd", teams: [], players: [
+    { name: "Host", hand: [], score: 40 }, { name: "Guest", hand: [], score: 10 }
+  ] };
+  service.handleMessage(host, { type: "sync", game });
+  service.handleMessage(host, { type: "pause" });
+  assert.equal(guest.messages.at(-1).isHost, true);
+  assert.deepEqual(guest.messages.at(-1).hostGame, game);
+  const rematch = { ...game, phase: "bidding", players: game.players.map((player, index) => ({
+    ...player, score: 0, bid: null, hand: [{ id: `private-${index}` }]
+  })) };
+  service.handleMessage(guest, { type: "sync", game: rematch });
+  const resumed = createSocket();
+  service.handleMessage(resumed, { type: "resumeRoom", code, resumeToken: token });
+  const state = resumed.messages.at(-1);
+  assert.equal(state.seatIndex, 0);
+  assert.equal(state.isHost, false);
+  assert.equal(state.room.players[0].name, "Host");
+  assert.equal(state.game.phase, "bidding");
+  assert.equal(state.game.players[0].score, 0);
+  assert.deepEqual(state.game.players[0].hand, [{ id: "private-0" }]);
+  assert.deepEqual(state.game.players[1].hand, []);
+  assert.equal(state.hostGame, undefined);
+});

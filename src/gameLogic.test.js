@@ -153,14 +153,14 @@ test("team bags are shared and regular nil adds no bonus", () => {
   assert.equal(result.teams[0].bags, 0);
 });
 
-test("nil tricks do not count toward the team contract and are added as bags", () => {
+test("zero-bid teammates contribute tricks toward the shared contract", () => {
   const result = scoreTeamRound([
     { name: "Bidder", teamIndex: 0, bid: 3, tricks: 2 },
     { name: "Nil", teamIndex: 0, bid: 0, tricks: 1 }
   ], [{ name: "Team", score: 0, bags: 0 }]);
 
-  assert.equal(result.teams[0].score, -30);
-  assert.equal(result.teams[0].bags, 1);
+  assert.equal(result.teams[0].score, 30);
+  assert.equal(result.teams[0].bags, 0);
 });
 
 test("nil tricks count toward the cumulative five-bag penalty", () => {
@@ -357,4 +357,20 @@ test("nil bags show during play but their penalty applies only after scoring", (
   const [completed] = getScoreEntries({ ...game, phase: "roundEnd", players: scoreIndividualRound([player]) });
   assert.equal(completed.bags, 0);
   assert.equal(completed.liveScore, 30);
+});
+
+test("team members cover each other's bids and share just one bag penalty", () => {
+  const players = [
+    { name: "A", teamIndex: 0, bid: 3, tricks: 1 },
+    { name: "B", teamIndex: 1, bid: 2, tricks: 0 },
+    { name: "C", teamIndex: 0, bid: 1, tricks: 4 },
+    { name: "D", teamIndex: 1, bid: 1, tricks: 2 }
+  ];
+  const teams = [{ name: "AC", score: 100, bags: 4 }, { name: "BD", score: 0, bags: 0 }];
+  const result = completeRound({ phase: "trickComplete", roundIndex: 1, roundCards: 7, players, teams });
+  assert.equal(result.teams[0].score, 90);
+  assert.equal(result.teams[0].bags, 0);
+  assert.equal(result.teams[1].score, -30);
+  assert.equal(result.scoreHistory[0].entries[0].bagsRemoved, 5);
+  assert.deepEqual(result.players, players);
 });

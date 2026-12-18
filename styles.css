@@ -494,3 +494,11 @@ dialog.rename-dialog::backdrop { background: rgba(5, 10, 8, .76); }
 .share-options-actions > button { width: 100%; min-width: 0; min-height: 44px; white-space: normal; }
 .share-options .share-options-status { min-height: 1.5em; margin: 12px 0 0; color: var(--muted); font-size: .875rem; }
 .share-options-dismiss { width: 100%; margin-top: 10px; }
+
+/* Four cards per row on every screen; teammates alternate along both sides. */
+.hand-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 80px)); gap: 12px 8px; overflow: visible; }
+.hand-cards .playing-card { width: 100%; height: auto; aspect-ratio: 5 / 7; min-width: 0; }
+.hand-cards .empty-hand { grid-column: 1 / -1; }
+.bid-select { font-size: 1.125rem; font-weight: 800; }
+.score-row .bid-value, .seat-tags .bid-value { font-size: 1.125rem; font-weight: 800; color: var(--ink); }
+.group-table .table-seats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

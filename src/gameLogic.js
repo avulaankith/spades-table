@@ -21,25 +21,21 @@ function individualRoundResult(player) {
 }
 
 function teamRoundResult(team, members) {
-  const contractPlayers = members.filter((player) => player.bid !== 0);
-  const bid = contractPlayers.reduce((total, player) => total + (player.bid || 0), 0);
-  const tricks = contractPlayers.reduce((total, player) => total + player.tricks, 0);
-  const nilPlayers = members.filter((player) => player.bid === 0);
-  const nilTricks = nilPlayers.reduce((total, player) => total + player.tricks, 0);
+  const bid = members.reduce((total, player) => total + (player.bid || 0), 0);
+  const tricks = members.reduce((total, player) => total + player.tricks, 0);
   const nilPoints = members.reduce((total, player) =>
     total + (player.bid === 0 && player.blindNil
       ? (player.tricks === 0 ? 1 : -1) * 200
       : 0), 0
   );
   let contractPoints = 0;
-  let contractOvertricks = 0;
+  const contractOvertricks = Math.max(0, tricks - bid);
   if (bid > 0 && tricks >= bid) {
-    contractOvertricks = tricks - bid;
     contractPoints = bid * 10;
   } else if (bid > 0) {
     contractPoints = -bid * 10;
   }
-  const result = bagResult(team.bags, nilTricks + contractOvertricks);
+  const result = bagResult(team.bags, contractOvertricks);
   return { ...result, points: contractPoints + nilPoints - result.bagPenalty };
 }
 

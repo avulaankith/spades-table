@@ -6,13 +6,13 @@ function storage() {
   let value = null;
   return { getItem: () => value, setItem: (_, next) => { value = next; }, removeItem: () => { value = null; } };
 }
-const host = { code: "ABC234", resumeToken: "host-secret", isHost: true };
+const host = { code: "ABC234", resumeToken: "host-secret", isHost: true, name: "Host name" };
 
-test("refresh restores credentials, but opening an invite cannot take over the saved host", () => {
+test("refresh restores name and credentials on the same room URL", () => {
   const saved = storage();
   saveRoomSession(saved, host);
   assert.deepEqual(readRoomSession(saved), host);
-  assert.equal(readRoomSession(saved, host.code), null);
+  assert.deepEqual(readRoomSession(saved, host.code), host);
   assert.equal(readRoomSession(saved, "DEF234"), null);
 });
 

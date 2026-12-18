@@ -6,8 +6,8 @@ export function readRoomSession(storage, inviteCode = "") {
     if (!session || typeof session.code !== "string" ||
         typeof session.resumeToken !== "string" || !session.resumeToken ||
         typeof session.isHost !== "boolean") return null;
-    // Opening an invite must not restore a host session copied into a new tab.
-    if (inviteCode && (session.isHost || session.code !== inviteCode)) return null;
+    // Restore the same room, including a host refreshing its invite URL.
+    if (inviteCode && session.code !== inviteCode) return null;
     return session;
   } catch {
     return null;

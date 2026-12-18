@@ -10,84 +10,19 @@ import {
   getMaxBidForPlayer
 } from "./gameLogic.js";
 
+import { createDeck, dealRound, freshGame } from "./gameSetup.js";
 import FinalScorecard from "./FinalScorecard.jsx";
 import RoundScoreHistory, { RoundScoresDialog } from "./RoundScoreHistory.jsx";
 import { readRoomSession, saveRoomSession } from "./roomSession.js";
 
 const SUITS = ["♣", "♦", "♥", "♠"];
-const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
+
 const DEFAULT_NAMES = ["You", "Alex", "Jordan", "Sam", "Taylor", "Morgan", "Riley", "Casey"];
 const PLAYER_COUNTS = [2, 3, 4, 6, 8, 10, 12, 14];
 
 function normalizeRoomCode(value) {
   const inviteCode = value.match(/[?&]room=([^&#\s]+)/i)?.[1];
   return (inviteCode ?? value).replace(/[^a-z\d]/gi, "").toUpperCase().slice(0, 6);
-}
-
-function createDeck(count) {
-  const cards = [];
-  for (let deck = 0; deck < count; deck += 1) {
-    SUITS.forEach((suit) => RANKS.forEach((rank, value) => {
-      cards.push({ suit, rank, value, deck, id: `${deck}-${suit}-${value}` });
-    }));
-  }
-  for (let i = cards.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [cards[i], cards[j]] = [cards[j], cards[i]];
-  }
-  return cards;
-}
-
-function dealRound(players, deckCount, roundCards, dealer, roundIndex = 1) {
-  const dealtPlayers = players.map((player) => ({ ...player, bid: null, blindNil: false, tricks: 0, hand: [] }));
-  const deck = createDeck(deckCount);
-  const firstPlayer = (dealer + 1) % players.length;
-  for (let card = 0; card < roundCards; card += 1) {
-    for (let step = 0; step < players.length; step += 1) {
-      dealtPlayers[(firstPlayer + step) % players.length].hand.push(deck.pop());
-    }
-  }
-  dealtPlayers.forEach((player) => player.hand.sort((a, b) =>
-    SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit) || b.value - a.value || a.deck - b.deck
-  ));
-  return {
-    players: dealtPlayers,
-    dealer,
-    roundIndex,
-    turn: firstPlayer,
-    bidIndex: firstPlayer,
-    roundCards,
-    trickNumber: 1,
-    trick: [],
-    leadSuit: null,
-    phase: "bidding",
-    bidReveal: false,
-    lastWinner: null,
-    trickHistory: []
-  };
-}
-
-function freshGame(names, deckCount, teamNames = [], startingCards = 3, firstPlayer = 0) {
-  const maxCards = Math.floor((52 * deckCount) / names.length);
-  const dealer = (firstPlayer - 1 + names.length) % names.length;
-  const players = names.map((name, index) => ({
-    name,
-    teamIndex: teamNames.length ? index % teamNames.length : null,
-    score: 0,
-    bags: 0,
-    bid: null,
-    tricks: 0,
-    hand: []
-  }));
-  const teams = teamNames.map((name) => ({ name, score: 0, bags: 0, setsWon: 0 }));
-  return {
-    ...dealRound(players, deckCount, startingCards, dealer),
-    deckCount,
-    maxCards,
-    firstPlayer,
-    teams,
-    scoreHistory: []
-  };
 }
 
 function compareDrawCards(first, second) {
@@ -113,6 +48,9 @@ function App() {
   const [game, setGame] = useState(null);
   const [room, setRoom] = useState(null);
   const [roomError, setRoomError] = useState("");
+  const [savedRoomSession, setSavedRoomSession] = useState(() => {
+    try { return readRoomSession(window.sessionStorage); } catch { return null; }
+  });
   const [drawSetup, setDrawSetup] = useState(null);
   const [error, setError] = useState("");
   const [confirmEnd, setConfirmEnd] = useState(false);
@@ -132,6 +70,7 @@ function App() {
   const roomReadyRef = useRef(false);
   const restoredSessionRef = useRef(false);
   function persistRoomSession(session) {
+    setSavedRoomSession(session);
     try { saveRoomSession(window.sessionStorage, session); } catch { /* Storage may be blocked. */ }
   }
   useEffect(() => {
@@ -140,6 +79,8 @@ function App() {
     let saved;
     try { saved = readRoomSession(window.sessionStorage, normalizeRoomCode(initialRoomCode)); } catch { return; }
     if (!saved) return;
+    setJoinName(saved.name ?? "");
+    setJoinCode(saved.code);
     resumeRef.current = { type: "resumeRoom", code: saved.code, resumeToken: saved.resumeToken };
     roomRef.current = { isHost: saved.isHost, players: [], status: "reconnecting" };
     setPlayMode(saved.isHost ? "create" : "join");
@@ -362,7 +303,7 @@ function App() {
           isHost: response.isHost
         };
         resumeRef.current = { type: "resumeRoom", code: response.room.code, resumeToken: response.resumeToken };
-        persistRoomSession({ code: response.room.code, resumeToken: response.resumeToken, isHost: response.isHost });
+        persistRoomSession({ code: response.room.code, resumeToken: response.resumeToken, isHost: response.isHost, name: response.room.players[response.seatIndex]?.name });
         if (response.isHost && !roomSetupRef.current) {
           roomSetupRef.current = {
             ...response.room.settings,
@@ -467,7 +408,20 @@ function App() {
     }, setup);
   }
 
+  function rejoinSavedRoom() {
+    let saved;
+    try { saved = readRoomSession(window.sessionStorage); } catch { /* Use the in-memory session. */ }
+    saved ??= savedRoomSession;
+    if (!saved) return;
+    resumeRef.current = { type: "resumeRoom", code: saved.code, resumeToken: saved.resumeToken };
+    roomRef.current = { isHost: saved.isHost, players: [], status: "reconnecting" };
+    connectToRoom(resumeRef.current);
+  }
+
   function joinOnlineRoom() {
+    let saved;
+    try { saved = readRoomSession(window.sessionStorage, normalizeRoomCode(joinCode)); } catch { /* Storage unavailable. */ }
+    if (saved) { rejoinSavedRoom(); return; }
     if (!joinCode.trim() || !joinName.trim()) {
       setRoomError("Enter both a room code and your name.");
       return;
@@ -533,10 +487,12 @@ function App() {
     setRenaming(false);
     setSessionPrompt(false);
     resumeRef.current = null;
-    persistRoomSession(null);
+    setJoinCode(room?.code ?? "");
+    setJoinName(room?.players[room.seatIndex]?.name ?? "");
+    setPlayMode("join");
     clearTimeout(reconnectTimerRef.current);
     const socket = socketRef.current;
-    if (socket?.readyState === WebSocket.OPEN) sendRoomMessage({ type: "leave" });
+    if (socket?.readyState === WebSocket.OPEN) sendRoomMessage({ type: "pause" });
     roomReadyRef.current = false;
     socketRef.current = null;
     socket?.close();
@@ -645,10 +601,20 @@ function App() {
     setShowShareOptions(false);
     setShowRoundScores(false);
     setRenaming(false);
-    if (room) {
-      setSessionPrompt(true);
+    if (game?.phase === "gameEnd") {
+      if (room && (!room.isHost || !roomReadyRef.current)) {
+        setRoomError("Wait for the host to reconnect before starting a new game.");
+        return;
+      }
+      startWithFirstPlayer({
+        names: game.players.map(player => player.name),
+        deckCount: game.deckCount,
+        teamNames: game.teams.map(team => team.name),
+        startingCards: game.startingCards ?? room?.settings?.startingCards ?? startingCards
+      }, (game.firstPlayer + 1) % game.players.length);
       return;
     }
+    if (room) { setSessionPrompt(true); return; }
     setGame(null);
     setDrawSetup(null);
     setError("");
@@ -676,7 +642,7 @@ function App() {
         <div className="modal-backdrop">
           <section className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="session-title">
             <h2 id="session-title">Leave or extend your session?</h2>
-            <p>Stay connected as long as you like. Extend the time reserved for disconnected players. If you leave, a computer takes your seat and everyone else can keep playing.</p>
+            <p>Stay connected as long as you like. Extend the time reserved for disconnected players. If you leave, a computer covers your seat. Rejoin from this tab within the reconnect window to keep your name and seat.</p>
             <label htmlFor="session-hours">Reconnect window</label>
             <select id="session-hours" autoFocus value={sessionHours} onChange={(event) => setSessionHours(Number(event.target.value))}>
               {[2, 4, 8].map((hours) => <option key={hours} value={hours} disabled={hours * 3_600_000 < (room.reconnectGraceMs ?? 0)}>{hours} hours</option>)}
@@ -744,6 +710,7 @@ function App() {
                 <div><p className="eyebrow">NEW GAME</p><h2 id="setup-title">Set up your table</h2></div>
                 <span className="step-label">01 <span>/ 01</span></span>
               </div>
+              {savedRoomSession && <button type="button" className="text-button" onClick={rejoinSavedRoom}>Rejoin {savedRoomSession.code} as {savedRoomSession.name ?? "your saved player"}</button>}
               <fieldset className="mode-choice play-mode-choice">
                 <legend>Play mode</legend>
                 <label>
@@ -869,7 +836,7 @@ function App() {
                       </label>
                     ))}
                   </div>
-                  <p className="team-score-note">Non-Nil bids and tricks make the team contract. Regular Nil scores 0 points; any sets won count only as bags. Blind Nil is available when a team trails by 200 points.</p>
+                  <p className="team-score-note">All teammates’ bids and tricks combine into one team contract. Only tricks above the combined bid count as team bags. Blind Nil is available when a team trails by 200 points.</p>
                 </section>
               ) : (
                 <p className="mode-note">
@@ -1019,7 +986,7 @@ function App() {
                 {scoreEntries.map((entry, index) => (
                   <div className={`score-row${entry.active ? " winner" : ""}`} key={`${entry.name}-${index}`}>
                     <span className={`score-name${entry.active ? " active" : ""}`} title={entry.members.join(", ")}>{entry.name}</span>
-                    <span className="score-value" title="Current bid">{entry.bid}</span>
+                    <span className="score-value bid-value" title="Combined team bid or individual bid">{entry.bid}</span>
                     <span
                       className="score-value"
                       title={game.teams.length ? "Sets won in the current game" : "Tricks taken this round"}
@@ -1078,7 +1045,7 @@ function App() {
                       <div
                         key={index}
                         className={`player-seat${isTurn ? " active" : ""}`}
-                        style={game.players.length <= 4 ? getSeatPosition(index, game.players.length) : undefined}
+                        style={game.players.length <= 4 ? getSeatPosition(index, game.players.length) : { gridRow: Math.floor(index / 2) + 1, gridColumn: Math.floor(index / 2) % 2 ? 2 - index % 2 : index % 2 + 1 }}
                         aria-current={isTurn ? "true" : undefined}
                       >
                         <div className="seat-details">
@@ -1088,7 +1055,7 @@ function App() {
                           <span className="seat-tags" aria-label={`${player.name}: bid ${
                             player.bid === null ? "not set" : player.bid === 0 ? "Nil" : player.bid
                           }, sets won ${player.tricks}`}>
-                            <span className="seat-tag" title="Current round bid">
+                            <span className="seat-tag bid-value" title="Current round bid">
                               Bid {player.bid === null ? "—" : player.bid === 0 ? "Nil" : player.bid}
                             </span>
                             <span className="seat-tag" title="Sets won this round">{player.tricks} won</span>
@@ -1172,8 +1139,7 @@ function App() {
               </section>
               <div className="hand-section">
                 <div className="hand-heading"><span>{handPlayer.name.toUpperCase()}'S HAND</span><span>{hideHandForBlindChoice ? "HIDDEN FOR BLIND NIL" : (handPlayer.handCount ?? handPlayer.hand.length)} {(handPlayer.handCount ?? handPlayer.hand.length) === 1 ? "CARD" : "CARDS"}</span></div>
-                {handPlayer.hand.length > 4 && !hideHandForBlindChoice && <p className="hand-scroll-hint">Swipe or scroll sideways to see all your cards.</p>}
-                <div className="hand-cards" tabIndex={0} role="region" aria-label="Your cards, scroll horizontally">
+                <div className="hand-cards" tabIndex={0} role="region" aria-label="Your cards, four per row">
                   {hideHandForBlindChoice
                     ? <span className="empty-hand">Choose blind nil or reveal your cards to bid normally.</span>
                     : handPlayer.hand.length === 0

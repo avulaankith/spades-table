@@ -56,20 +56,22 @@ export default function FinalScorecard({ game, onRename, onNewGame, showShareOpt
         {hasScores && winners.length > 1 && <p>{winners.map(entry => entry.name).join(" · ")}</p>}
         <p>{note}</p>
       </div>
+      <p>{onNewGame ? "Play another game with the same players and teams?" : "Waiting for the host to start a new game with the same players."}</p>
       <div className="scorecard-actions">
         <button type="button" className="primary-button compact-button" onClick={share}>Share scorecard</button>
         <button type="button" className="text-button" disabled={!file} onClick={download}>Download image</button>
         <button type="button" className="text-button" onClick={copy}>Copy scores</button>
         <button type="button" className="text-button" onClick={() => window.print()}>Print / PDF</button>
         <button type="button" className="text-button" onClick={onRename}>Rename players</button>
-        {onNewGame && <button type="button" className="text-button" onClick={onNewGame}>New game</button>}
+        {onNewGame && <button type="button" className="text-button" onClick={onNewGame}>New game with same players</button>}
       </div>
       {!showShareOptions && <p className="scorecard-status" role="status">{status}</p>}
       {showShareOptions && (
         <div className="modal-backdrop">
           <section className="confirm-modal share-options" role="dialog" aria-modal="true" aria-labelledby="share-options-title">
             <p className="eyebrow">GAME FINISHED</p>
-            <h2 id="share-options-title">Share your scorecard?</h2>
+            <h2 id="share-options-title">Play again with the same players?</h2>
+            {onNewGame && <button type="button" className="primary-button compact-button" onClick={onNewGame}>Start new game</button>}
             <p>Choose how you’d like to share the final scores.</p>
             <div className="share-options-actions">
               <button type="button" autoFocus className="primary-button compact-button" onClick={share}>Share scorecard</button>

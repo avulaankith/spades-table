@@ -312,6 +312,7 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
         publish(room);
         return;
       }
+      case "pause": return disconnect(socket);
       case "leave": return disconnect(socket, true);
       default: return fail(socket, "Unknown room message.");
     }
