@@ -213,6 +213,10 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
     if (!action || !["bid", "playCard"].includes(action.type)) {
       return fail(socket, "That game action is not supported.");
     }
+    if ((action.type === "bid" && room.game.phase !== "bidding") ||
+        (action.type === "playCard" && room.game.phase !== "playing")) {
+      return fail(socket, "That action is not available in this phase.");
+    }
     if (action.type === "bid" &&
         (!Number.isInteger(action.bid) || action.bid < 0 || action.bid > room.game.roundCards)) {
       return fail(socket, "Choose a valid bid.");
@@ -392,6 +396,10 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
         const room = hostRoom(socket);
         if (!room || !message.game || !Array.isArray(message.game.players)) {
           return fail(socket, "Only the room host can update the game.");
+        }
+        if (message.game.players.length !== room.seats.length ||
+            message.game.players.some(player => !player || typeof player !== "object" || !Array.isArray(player.hand))) {
+          return fail(socket, "Invalid game snapshot: every seat must have a player and a hand.");
         }
         room.game = room.seats.reduce((game, seat, index) => seat && game.players[index]?.name && game.players[index].name !== seat.name
           ? renameGamePlayer(game, index, seat.name) : game, message.game);

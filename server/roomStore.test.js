@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRoomStore } from "./roomStore.js";
@@ -16,4 +16,16 @@ test("room checkpoints can be read by a new store and removed rooms stay removed
   assert.equal(statSync(path).mode & 0o777, 0o600);
   store.save([]);
   assert.deepEqual(createRoomStore(path).load(), []);
+});
+
+
+test("corrupt checkpoints fail explicitly instead of silently losing rooms", t => {
+  const dir = mkdtempSync(join(tmpdir(), "spades-corrupt-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "rooms.json");
+  const store = createRoomStore(path);
+  for (const value of ["not JSON", "{}", "null"]) {
+    writeFileSync(path, value);
+    assert.throws(() => store.load());
+  }
 });

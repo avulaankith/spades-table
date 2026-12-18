@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { scorecardData, scorecardText, scorecardSvg } from "./scorecard.js";
+import { scorecardData, scorecardText, scorecardSvg, scorecardImage } from "./scorecard.js";
 import { completeRound, renameGamePlayer } from "./gameLogic.js";
 
 function game() {
@@ -65,3 +65,55 @@ test("team renaming updates members without changing team history or totals", ()
   assert.equal(scorecardData(result).ranked[0].score, 50);
   assert.equal(scorecardData(result).ranked[0].members, "Same · Jordan");
 });
+
+
+test("scorecards cover empty games, unique winners, team members and legacy history", () => {
+  const empty = { teams: [], players: [{ name: "A", score: 0, bags: 0 }], scoreHistory: [] };
+  assert.match(scorecardSvg(empty), /NO SCORES YET/);
+  assert.match(scorecardText(empty), /No recorded rounds/);
+  const winner = { ...empty, players: [{ name: "A very long winning player name that wraps", score: 10, bags: 0 }] };
+  assert.match(scorecardSvg(winner), /WINNER/);
+  const legacy = { ...winner, scoreHistory: [{ roundNumber: 1, cards: 1, entries: [
+    { name: "A", bid: 0, blindNil: true, points: 200, score: 200 },
+    { name: "B", bid: 0, points: 0, score: 0, bags: 2 },
+    { name: "C", bid: 1, blindNil: true, points: 10, score: 10, bagsAdded: 5, bagsRemoved: 5, bags: 0 }
+  ] }] };
+  assert.match(scorecardText(legacy), /Blind Nil/);
+  assert.match(scorecardText(legacy), /5 penalized/);
+  assert.match(scorecardSvg(legacy), /1 card/);
+});
+
+for (const failure of [null, "load", "blob"]) {
+  test(`image export ${failure ?? "success"} releases its object URL`, async t => {
+    const revoked = [];
+    const draws = [];
+    t.mock.method(URL, "createObjectURL", () => "blob:test-scorecard");
+    t.mock.method(URL, "revokeObjectURL", url => revoked.push(url));
+    const oldImage = Object.getOwnPropertyDescriptor(globalThis, "Image");
+    const oldDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+    t.after(() => {
+      for (const [key, descriptor] of [["Image", oldImage], ["document", oldDocument]]) {
+        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+        else delete globalThis[key];
+      }
+    });
+    globalThis.Image = class {
+      naturalWidth = 1200;
+      naturalHeight = 24000;
+      set src(value) { queueMicrotask(() => failure === "load" ? this.onerror(new Error("load failed")) : this.onload()); }
+    };
+    const canvas = { getContext: () => ({ drawImage: (...args) => draws.push(args) }),
+      toBlob: callback => callback(failure === "blob" ? null : new Blob(["png"], { type: "image/png" })) };
+    globalThis.document = { createElement: tag => { assert.equal(tag, "canvas"); return canvas; } };
+    if (failure) await assert.rejects(scorecardImage(game()), /failed/);
+    else {
+      const file = await scorecardImage(game());
+      assert.equal(file.name, "spades-scorecard.png");
+      assert.equal(file.type, "image/png");
+      assert.equal(canvas.height, 12000);
+      assert.equal(canvas.width, 600);
+      assert.equal(draws.length, 1);
+    }
+    assert.deepEqual(revoked, ["blob:test-scorecard"]);
+  });
+}

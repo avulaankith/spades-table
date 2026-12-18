@@ -1,0 +1,95 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { freshGame, createDeck } from "./gameSetup.js";
+import { applyBid, applyPlayCard, computerAction, completeRound } from "./gameLogic.js";
+
+for (const count of [2, 3, 4, 6, 8, 10, 12, 14, 16]) {
+  for (const decks of [1, 2, 3, 4, 5, 6]) {
+    test(`${count} players / ${decks} decks: complete maximum-size rounds in all scoring modes`, () => {
+      const deck = createDeck(decks);
+      assert.equal(deck.length, decks * 52);
+      assert.equal(new Set(deck.map(card => card.id)).size, deck.length);
+      for (const teams of count >= 4 ? [[], ["A", "B"]] : [[]]) {
+        const cards = Math.floor(decks * 52 / count);
+        let game = freshGame(Array.from({ length: count }, (_, i) => `P${i}`), decks, teams, cards, count - 1);
+        const original = structuredClone(game);
+        const dealt = new Set(game.players.flatMap(player => player.hand.map(card => card.id)));
+        assert.equal(dealt.size, cards * count);
+        for (let i = 0; i < count; i++) {
+          const index = game.bidIndex;
+          game = applyBid(game, computerAction(game, index).bid, false, index);
+        }
+        assert.equal(game.phase, "playing");
+        for (let set = 1; set <= cards; set++) {
+          for (let i = 0; i < count; i++) {
+            const index = game.turn;
+            const action = computerAction(game, index);
+            assert.ok(action);
+            game = applyPlayCard(game, action.cardId, index);
+          }
+          assert.equal(game.phase, "trickComplete");
+          assert.equal(game.trickHistory.length, set);
+          assert.equal(game.players.reduce((sum, player) => sum + player.tricks, 0), set);
+          assert.equal(game.players.reduce((sum, player) => sum + player.setsWon, 0), set);
+          if (teams.length) assert.equal(game.teams.reduce((sum, team) => sum + team.setsWon, 0), set);
+          if (set < cards) game = { ...game, phase: "playing", turn: game.lastWinner, trickNumber: set + 1, trick: [], leadSuit: null };
+        }
+        assert.deepEqual(new Set(game.trickHistory.flatMap(set => set.cards.map(entry => entry.card.id))), dealt);
+        assert.ok(game.players.every(player => player.hand.length === 0));
+        game = completeRound(game);
+        assert.equal(game.phase, "roundEnd");
+        assert.equal(game.scoreHistory.length, 1);
+        assert.strictEqual(completeRound(game), game);
+        assert.ok((teams.length ? game.teams : game.players).every(entry => Number.isFinite(entry.score) && entry.bags >= 0 && entry.bags < 5));
+        assert.ok(original.players.every(player => player.hand.length === cards && player.bid === null));
+      }
+    });
+  }
+}
+
+test("actions reject invalid bids, wrong turns, wrong phases and duplicate card plays", () => {
+  let game = freshGame(["A", "B"], 1, [], 3);
+  for (const bid of [-1, 1.5, NaN, Infinity, "1", 4]) assert.strictEqual(applyBid(game, bid), game);
+  assert.strictEqual(applyBid(game, 1, false, 1), game);
+  assert.strictEqual(applyPlayCard(game, game.players[0].hand[0].id), game);
+  game = applyBid(applyBid(game, 1), 1);
+  assert.strictEqual(applyBid(game, 0), game);
+  assert.strictEqual(applyPlayCard(game, "missing"), game);
+  assert.strictEqual(applyPlayCard(game, game.players[1].hand[0].id, 1), game);
+  const cardId = game.players[0].hand[0].id;
+  game = applyPlayCard(game, cardId, 0);
+  assert.strictEqual(applyPlayCard(game, cardId, 0), game);
+  const next = computerAction(game, 1);
+  game = applyPlayCard(game, next.cardId, 1);
+  assert.strictEqual(applyPlayCard(game, game.players[1].hand[0]?.id), game);
+  assert.equal(applyPlayCard(null, "missing"), null);
+});
+
+test("bid variants enforce feature flags, team limits and comeback eligibility", () => {
+  const base = freshGame(["A", "B", "C", "D"], 1, ["AC", "BD"], 5);
+  assert.strictEqual(applyBid(base, 0, true), base);
+  assert.strictEqual(applyBid(base, 1, false, 0, true), base);
+  const eligible = { ...base, comebackBidEnabled: true, blindNilEnabled: true,
+    teams: [{ ...base.teams[0], score: -200 }, base.teams[1]] };
+  const comeback = applyBid(eligible, 3, false, 0, true);
+  assert.equal(comeback.players[0].comebackBid, true);
+  assert.strictEqual(applyBid(eligible, 4, false, 0, true), eligible);
+  const nil = applyBid(eligible, 0, true, 0);
+  assert.equal(nil.players[0].blindNil, true);
+  assert.strictEqual(applyBid(eligible, 1, true, 0), eligible);
+  const committed = applyBid(applyBid(base, 4), 1);
+  assert.strictEqual(applyBid(committed, 2), committed);
+  assert.equal(applyBid(committed, 1).players[2].bid, 1);
+});
+
+test("playing rejects a revoke and leaves the original hand intact", () => {
+  let game = freshGame(["A", "B"], 1, [], 2);
+  game = applyBid(applyBid(game, 1), 1);
+  game.players[0].hand = [{ id: "lead", suit: "♥", value: 2 }];
+  game.players[1].hand = [{ id: "follow", suit: "♥", value: 3 }, { id: "trump", suit: "♠", value: 12 }];
+  game = applyPlayCard(game, "lead");
+  assert.strictEqual(applyPlayCard(game, "trump"), game);
+  const played = applyPlayCard(game, "follow");
+  assert.equal(played.lastWinner, 1);
+  assert.equal(game.players[1].hand.length, 2);
+});

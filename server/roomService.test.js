@@ -846,3 +846,51 @@ test("a rematch adds an hour to an absent player's reservation and respects the 
   assert.equal(cappedHost.messages.at(-1).room.reconnectGraceMs, 8 * 60 * 60_000);
   assert.equal(cappedHost.messages.at(-1).room.lastRematchExtensionMs, 0);
 });
+
+test("room actions cannot cross bidding and playing phases", () => {
+  const service = createRoomService();
+  const host = createSocket();
+  const guest = createSocket();
+  createTwoPlayerRoom(service, host, guest);
+  for (const [phase, action] of [["bidding", { type: "playCard", cardId: "x" }], ["playing", { type: "bid", bid: 1 }]]) {
+    service.handleMessage(host, { type: "sync", game: { phase, bidIndex: 1, turn: 1, roundCards: 3,
+      players: [{ name: "Host", hand: [] }, { name: "Guest", hand: [] }] } });
+    const before = host.messages.length;
+    service.handleMessage(guest, { type: "action", action });
+    assert.equal(guest.messages.at(-1).type, "error");
+    assert.equal(host.messages.length, before);
+  }
+});
+
+test("malformed host snapshots are rejected without corrupting the room", () => {
+  const service = createRoomService();
+  const host = createSocket();
+  const guest = createSocket();
+  createTwoPlayerRoom(service, host, guest);
+  for (const players of [[], [null, null], [{ name: "Host" }, { name: "Guest", hand: [] }]]) {
+    assert.doesNotThrow(() => service.handleMessage(host, { type: "sync", game: { players } }));
+    assert.equal(host.messages.at(-1).type, "error");
+  }
+  service.handleMessage(host, { type: "randomStarter" });
+  assert.equal(host.messages.at(-1).type, "starterSelected");
+});
+
+test("invalid room settings and unsupported messages return errors", () => {
+  for (const settings of [
+    { deckCount: 0 }, { deckCount: 7 }, { startingCards: 0 }, { startingCards: 27 },
+    { startingCards: 1.5 }, { teamNames: ["Only one"] }
+  ]) {
+    const service = createRoomService();
+    const host = createSocket();
+    service.handleMessage(host, { type: "createRoom", hostName: "Host", settings: {
+      playerCount: 2, deckCount: 1, startingCards: 3, ...settings
+    } });
+    assert.equal(host.messages.at(-1).type, "error");
+  }
+  const service = createRoomService();
+  const socket = createSocket();
+  for (const message of [null, 4, {}, { type: "unknown" }, { type: "requestComebackBid" }]) {
+    service.handleMessage(socket, message);
+    assert.equal(socket.messages.at(-1).type, "error");
+  }
+});

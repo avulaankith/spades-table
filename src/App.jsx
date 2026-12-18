@@ -5,7 +5,8 @@ import {
   completeRound,
   computerAction,
   renameGamePlayer,
-  createTrickHistoryEntry,
+  applyBid,
+  applyPlayCard,
   getScoreEntries,
   getRoundPlayedSets,
   getBidHelp,
@@ -576,29 +577,7 @@ function App() {
   }
 
   function setBid(bid, blindNil = false, requestedPlayer = null, comebackBid = false) {
-    setGame((current) => {
-      if (!current || requestedPlayer !== null && current.bidIndex !== requestedPlayer) return current;
-      if (blindNil && (!current.blindNilEnabled || bid !== 0)) return current;
-      if (comebackBid && (!canComebackBid(current, current.bidIndex) ||
-          bid < 1 || bid > getMaxBidForPlayer(current, current.bidIndex) - 2)) return current;
-      if (bid > getMaxBidForPlayer(current, current.bidIndex)) return current;
-      const next = structuredClone(current);
-      next.players[next.bidIndex].bid = bid;
-      next.players[next.bidIndex].blindNil = blindNil;
-      next.players[next.bidIndex].comebackBid = comebackBid;
-      next.bidReveal = false;
-      if (next.players.every((player) => player.bid !== null)) {
-        next.phase = "playing";
-        next.turn = (next.dealer + 1) % next.players.length;
-      } else {
-        let nextBidder = (next.bidIndex + 1) % next.players.length;
-        while (next.players[nextBidder].bid !== null) {
-          nextBidder = (nextBidder + 1) % next.players.length;
-        }
-        next.bidIndex = nextBidder;
-      }
-      return next;
-    });
+    setGame(current => applyBid(current, bid, blindNil, requestedPlayer, comebackBid));
   }
 
   function revealBidHand() {
@@ -606,38 +585,7 @@ function App() {
   }
 
   function playCard(cardId, requestedPlayer = null) {
-    setGame((current) => {
-      if (requestedPlayer !== null && current.turn !== requestedPlayer) return current;
-      const next = structuredClone(current);
-      const player = next.players[next.turn];
-      const index = player.hand.findIndex((card) => card.id === cardId);
-      if (index < 0 || !canPlay(player.hand[index], player, next.trick, next.leadSuit)) return current;
-      const [card] = player.hand.splice(index, 1);
-      if (next.trick.length === 0) next.leadSuit = card.suit;
-      next.trick.push({ playerIndex: next.turn, card });
-      if (next.trick.length === next.players.length) {
-        const historyEntry = createTrickHistoryEntry(
-          next.trick,
-          next.leadSuit,
-          next.players,
-          next.roundIndex,
-          next.trickNumber
-        );
-        const winner = historyEntry.winnerIndex;
-        next.trickHistory = [...(next.trickHistory ?? []), historyEntry];
-        next.players[winner].tricks += 1;
-        next.players[winner].setsWon = (next.players[winner].setsWon ?? 0) + 1;
-        const winnerTeamIndex = next.players[winner].teamIndex;
-        if (winnerTeamIndex !== null) {
-          next.teams[winnerTeamIndex].setsWon = (next.teams[winnerTeamIndex].setsWon ?? 0) + 1;
-        }
-        next.lastWinner = winner;
-        next.phase = "trickComplete";
-      } else {
-        next.turn = (next.turn + 1) % next.players.length;
-      }
-      return next;
-    });
+    setGame(current => applyPlayCard(current, cardId, requestedPlayer));
   }
 
   remoteActionRef.current = (playerIndex, action) => {

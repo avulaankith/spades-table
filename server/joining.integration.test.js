@@ -77,7 +77,7 @@ async function client() {
   };
 }
 
-for (const count of [2, 3, 4, 6, 8, 10, 12, 14]) {
+for (const count of [2, 3, 4, 6, 8, 10, 12, 14, 16]) {
   for (const teams of count >= 4 ? [false, true] : [false]) {
     test(`${count} players, ${teams ? "teams" : "individual"}: real WebSocket joining, start, private hands and rejoining`, { timeout: 90000 }, async () => {
       const clients = [];
