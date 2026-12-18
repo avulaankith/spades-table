@@ -704,7 +704,7 @@ function App() {
         onStartDraw={startRoomDraw}
         onRandomStarter={chooseRoomRandomStarter}
         onSwapTeams={(firstIndex, secondIndex) => sendRoomMessage({ type: "swapTeams", firstIndex, secondIndex })}
-        onCopyLink={copyRoomLink}
+        onCopyLink={() => copyRoomLink(false)}
         onCopySpectatorLink={() => copyRoomLink(true)}
         onLeave={() => setSessionPrompt(true)}
         sessionControls={sessionControls}
