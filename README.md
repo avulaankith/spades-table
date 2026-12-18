@@ -70,3 +70,5 @@ NODE_ENV=production npm start
 - Hands display four cards per row on phones, tablets, and computers. Bids are emphasized on the table and scoreboard.
 - Leaving a room reserves your seat for the reconnect window (two hours by default). Rejoin from the same browser tab using the saved name and credentials; refreshing restores the session automatically. Closing a tab may clear browser session storage.
 - The final scorecard offers a new game with the same players and teams. The host starts online rematches; scores, bags, and history reset, and the next player leads.
+
+- In an online team lobby, the host can use **Swap teams with…** beside a connected player to choose their teammates. Swaps keep teams equal and seating alternating. Names, reconnect credentials, and host control follow the player; the chosen teams carry into rematches. Team changes lock when the first-player draw or game starts.

@@ -552,3 +552,73 @@ test("a paused host rejoins its named seat after host transfer and a rematch", (
   assert.deepEqual(state.game.players[1].hand, []);
   assert.equal(state.hostGame, undefined);
 });
+
+function createTeamLobby(service) {
+  const sockets = Array.from({ length: 4 }, createSocket);
+  service.handleMessage(sockets[0], { type: "createRoom", hostName: "Host",
+    settings: { playerCount: 4, deckCount: 1, startingCards: 3, teamNames: ["Red", "Blue"] } });
+  const code = sockets[0].messages.at(-1).room.code;
+  for (let index = 1; index < 4; index++) {
+    service.handleMessage(sockets[index], { type: "joinRoom", code, name: `Player ${index}` });
+  }
+  return { sockets, code };
+}
+
+test("host chooses teammates while identity, host control and reconnects follow the new seats", () => {
+  let saved;
+  const service = createRoomService({ onRoomsChanged: rooms => { saved = rooms; } });
+  const { sockets, code } = createTeamLobby(service);
+  const tokens = sockets.map(socket => socket.messages.at(-1).resumeToken);
+  service.handleMessage(sockets[0], { type: "swapTeams", firstIndex: 0, secondIndex: 1 });
+  assert.deepEqual(sockets[0].messages.at(-1).room.players.map(player => player.name),
+    ["Player 1", "Host", "Player 2", "Player 3"]);
+  assert.equal(sockets[0].messages.at(-1).isHost, true);
+  assert.equal(sockets[0].messages.at(-1).seatIndex, 1);
+  assert.equal(sockets[1].messages.at(-1).isHost, false);
+  assert.equal(sockets[1].messages.at(-1).seatIndex, 0);
+  sockets.forEach((socket, index) => assert.equal(socket.messages.at(-1).resumeToken, tokens[index]));
+  assert.equal(saved[0].hostIndex, 1);
+  assert.equal(saved[0].seats[1].resumeToken, tokens[0]);
+  service.handleMessage(sockets[0], { type: "swapTeams", firstIndex: 2, secondIndex: 3 });
+  assert.equal(sockets[2].messages.at(-1).seatIndex, 3);
+  service.disconnect(sockets[2]);
+  const resumed = createSocket();
+  service.handleMessage(resumed, { type: "resumeRoom", code, resumeToken: tokens[2] });
+  assert.equal(resumed.messages.at(-1).seatIndex, 3);
+  assert.equal(resumed.messages.at(-1).room.players[3].name, "Player 2");
+  service.handleMessage(sockets[0], { type: "startDraw" });
+  assert.equal(sockets[0].messages.at(-1).room.status, "drawing");
+  service.handleMessage(sockets[0], { type: "drawCard" });
+  assert.ok(sockets[0].messages.at(-1).room.draws[1]);
+  assert.equal(sockets[0].messages.at(-1).room.draws[0], null);
+});
+
+test("team selection rejects guests, invalid seats, disconnected players, and changes after starting", () => {
+  const service = createRoomService();
+  const { sockets, code } = createTeamLobby(service);
+  const original = sockets[0].messages.at(-1).room.players.map(player => player.name);
+  service.handleMessage(sockets[1], { type: "swapTeams", firstIndex: 0, secondIndex: 1 });
+  assert.equal(sockets[1].messages.at(-1).type, "error");
+  for (const [firstIndex, secondIndex] of [[0, 0], [0, 2], [-1, 0], [0, 5], [0, 1.5], ["0", 1]]) {
+    service.handleMessage(sockets[0], { type: "swapTeams", firstIndex, secondIndex });
+    assert.equal(sockets[0].messages.at(-1).type, "error");
+  }
+  const token = sockets[1].messages.find(message => message.resumeToken)?.resumeToken;
+  service.disconnect(sockets[1]);
+  service.handleMessage(sockets[0], { type: "swapTeams", firstIndex: 0, secondIndex: 1 });
+  assert.equal(sockets[0].messages.at(-1).type, "error");
+  const resumed = createSocket();
+  service.handleMessage(resumed, { type: "resumeRoom", code, resumeToken: token });
+  assert.deepEqual(resumed.messages.at(-1).room.players.map(player => player.name), original);
+  service.handleMessage(sockets[0], { type: "randomStarter" });
+  service.handleMessage(sockets[0], { type: "swapTeams", firstIndex: 0, secondIndex: 1 });
+  assert.equal(sockets[0].messages.at(-1).type, "error");
+});
+
+test("individual rooms do not allow team swaps", () => {
+  const service = createRoomService();
+  const host = createSocket();
+  createTwoPlayerRoom(service, host, createSocket());
+  service.handleMessage(host, { type: "swapTeams", firstIndex: 0, secondIndex: 1 });
+  assert.equal(host.messages.at(-1).type, "error");
+});

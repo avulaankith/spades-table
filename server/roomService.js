@@ -264,6 +264,30 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
     room.seats.forEach((seat) => send(seat?.socket, { type: "starterSelected", ...room.starter }));
   }
 
+  function handleSwapTeams(socket, message) {
+    const room = hostRoom(socket);
+    if (!room || room.status !== "lobby" || room.settings.teamNames.length !== 2) {
+      return fail(socket, "Only the host can choose teams before the game starts.");
+    }
+    const { firstIndex, secondIndex } = message;
+    if (![firstIndex, secondIndex].every(index => Number.isInteger(index) && index >= 0 && index < room.seats.length) ||
+        firstIndex % 2 === secondIndex % 2) {
+      return fail(socket, "Choose two players from opposite teams.");
+    }
+    if ([firstIndex, secondIndex].some(index => room.seats[index]?.socket?.readyState !== 1)) {
+      return fail(socket, "Wait for both players to connect before changing their teams.");
+    }
+    // Move the complete seat so credentials and names stay with their player.
+    // Only connected seats can move, so no reservation timer refers to an old index.
+    [room.seats[firstIndex], room.seats[secondIndex]] = [room.seats[secondIndex], room.seats[firstIndex]];
+    for (const index of [firstIndex, secondIndex]) {
+      const connection = connections.get(room.seats[index].socket);
+      connection.seatIndex = index;
+      if (connection.isHost) room.hostIndex = index;
+    }
+    publish(room);
+  }
+
   function handleMessage(socket, message) {
     if (!message || typeof message !== "object") return fail(socket, "Invalid room message.");
     switch (message.type) {
@@ -271,6 +295,7 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
       case "joinRoom": return handleJoin(socket, message);
       case "resumeRoom": return handleResume(socket, message);
       case "action": return handleAction(socket, message);
+      case "swapTeams": return handleSwapTeams(socket, message);
       case "startDraw": return handleStartDraw(socket);
       case "drawCard": return handleDrawCard(socket);
       case "randomStarter": return handleRandomStarter(socket);

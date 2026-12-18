@@ -687,6 +687,7 @@ function App() {
         onDrawCard={drawRoomCard}
         onStartDraw={startRoomDraw}
         onRandomStarter={chooseRoomRandomStarter}
+        onSwapTeams={(firstIndex, secondIndex) => sendRoomMessage({ type: "swapTeams", firstIndex, secondIndex })}
         onCopyLink={copyRoomLink}
         onLeave={() => setSessionPrompt(true)}
         sessionControls={sessionControls}
@@ -1281,7 +1282,7 @@ function DrawFirstTurnView({ setup, onHome, onPickCard, onPickRandom, onCancel }
   );
 }
 
-function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomStarter, onCopyLink, onLeave, sessionControls }) {
+function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomStarter, onCopyLink, onLeave, onSwapTeams, sessionControls }) {
   const playerCount = room.settings?.playerCount ?? room.players?.length ?? 0;
   const players = room.players ?? [];
   const connectedCount = players.filter((player) => player?.connected).length;
@@ -1316,6 +1317,9 @@ function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomS
               <button type="button" className="text-button" onClick={onCopyLink}>Copy invite link</button>
             </div>
           )}
+          {room.settings?.teamNames?.length > 0 && <p className="team-score-note">{room.isHost && room.status === "lobby"
+            ? "Choose your teams by swapping players below. Teams stay equal in size and seats always alternate."
+            : "The host chooses teams before starting. Players sit in alternating team order."}</p>}
           <div className={`room-player-list${playerCount > 4 ? " large-lobby" : ""}`} aria-label="Room seats" tabIndex={playerCount > 4 ? 0 : undefined}>
             {Array.from({ length: playerCount }, (_, index) => {
               const player = players[index];
@@ -1326,6 +1330,16 @@ function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomS
                   <span>{player ? `${player.name}${player.connected ? "" : " · reconnecting…"}` : "Waiting for a player…"}</span>
                   {room.settings.teamNames?.length > 0 && <span className={`seat-team team-${index % 2}`}>{room.settings.teamNames[index % 2]}</span>}
                   {index === room.seatIndex && <b>YOU</b>}
+                  {room.isHost && room.status === "lobby" && room.settings.teamNames?.length === 2 && player?.connected && (
+                    <select className="team-player-swap" value="" aria-label={`Swap ${player.name} to ${room.settings.teamNames[1 - index % 2]}`}
+                      disabled={!players.some((other, otherIndex) => other?.connected && otherIndex % 2 !== index % 2)}
+                      onChange={event => { if (event.target.value !== "") onSwapTeams(index, Number(event.target.value)); }}>
+                      <option value="" disabled>Swap teams with…</option>
+                      {players.map((other, otherIndex) => other?.connected && otherIndex % 2 !== index % 2
+                        ? <option key={otherIndex} value={otherIndex}>{other.name} · {room.settings.teamNames[otherIndex % 2]}</option>
+                        : null)}
+                    </select>
+                  )}
                   {card && <span className={`room-drawn-card${isRed(card.suit) ? " red" : ""}`}>{card.rank}{card.suit}</span>}
                 </div>
               );
