@@ -20,6 +20,7 @@ import FinalScorecard from "./FinalScorecard.jsx";
 import RoundScoreHistory, { RoundScoresDialog } from "./RoundScoreHistory.jsx";
 import RoundCardViewer from "./RoundCardViewer.jsx";
 import GameRulesDialog from "./GameRulesDialog.jsx";
+import { getAlternatingSeatGridPosition } from "./seatLayout.js";
 import { readRoomSession, saveRoomSession } from "./roomSession.js";
 
 const SUITS = ["♣", "♦", "♥", "♠"];
@@ -1122,11 +1123,17 @@ function App() {
                     const played = game.trick[playIndex];
                     const isTurn = game.phase === "playing" && index === game.turn ||
                       game.phase === "bidding" && index === game.bidIndex;
+                    const gridPosition = getAlternatingSeatGridPosition(index);
+                    const seatPosition = game.players.length <= 4
+                      ? game.players.length === 4 && game.teams.length > 0
+                        ? { ...getSeatPosition(index, game.players.length), ...gridPosition }
+                        : getSeatPosition(index, game.players.length)
+                      : gridPosition;
                     return (
                       <div
                         key={index}
                         className={`player-seat${isTurn ? " active" : ""}`}
-                        style={game.players.length <= 4 ? getSeatPosition(index, game.players.length) : { gridRow: Math.floor(index / 2) + 1, gridColumn: Math.floor(index / 2) % 2 ? 2 - index % 2 : index % 2 + 1 }}
+                        style={seatPosition}
                         aria-current={isTurn ? "true" : undefined}
                       >
                         <div className="seat-details">
