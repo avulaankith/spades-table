@@ -51,6 +51,8 @@ NODE_ENV=production npm start
 
 ## Game rules
 
+The complete quick reference is also built into the app. Select **Rules** in the top bar on the home/setup page, in a room lobby, or during a game to review the rules without leaving the table.
+
 - Choose 2, 3, 4, 6, 8, 10, 12, 14, or 16 players and 1–6 standard 52-card sets.
 - With 2–3 players, everyone scores individually. From 4 players upward, choose individual play or teams; the default is teams. In team mode, players alternate into two teams. Team names can be changed before dealing.
 - Choose the starting hand size; each following round adds one card up to the maximum equal hand size supported by the selected decks and player count.
@@ -73,7 +75,7 @@ NODE_ENV=production npm start
 - Finishing opens a final scorecard with standings, team members, bags, and round-by-round changes and totals. **Share scorecard** opens your device's sharing options when available; **Download image**, **Copy scores**, and **Print / PDF** provide alternatives. Exports include scores only, never private hands or room credentials.
 
 - Hands display four cards per row on wider screens and three on narrow phones. Mobile tables use clear seat cards, with a single scrollable list for larger games, so two through sixteen players remain readable on small screens. Bids are emphasized on the table and scoreboard.
-- Leaving a room reserves your seat for the reconnect window (two hours by default). Rejoin from the same browser tab using the saved name and credentials; refreshing restores the session automatically. Closing a tab may clear browser session storage. Reconnect windows can be extended from 2 to 8 hours.
+- Leaving a room reserves your seat for the reconnect window (two hours by default). Reopen the same room link in the same browser profile to restore your saved name and seat, even after closing the browser. Reconnect windows can be extended from 2 to 8 hours.
 - The final scorecard offers a new game with the same players in the same room. Online rematches return everyone to the lobby so the host can reshuffle teammates before choosing a starter; scores, bags, set totals, and history reset for the new game. Each rematch automatically adds one hour to the reconnect window, up to 8 hours, and extends any current disconnected-seat reservations by one hour.
 
 - In an online team lobby, the host can use **Swap teams with…** beside a connected player to choose their teammates. Swaps keep teams equal and seating alternating. Names, reconnect credentials, and host control follow the player. Team changes lock when the first-player draw or game starts; the host can swap again in each rematch lobby.

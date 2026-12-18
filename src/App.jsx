@@ -18,6 +18,7 @@ import { createDeck, dealRound, freshGame } from "./gameSetup.js";
 import FinalScorecard from "./FinalScorecard.jsx";
 import RoundScoreHistory, { RoundScoresDialog } from "./RoundScoreHistory.jsx";
 import RoundCardViewer from "./RoundCardViewer.jsx";
+import GameRulesDialog from "./GameRulesDialog.jsx";
 import { readRoomSession, saveRoomSession } from "./roomSession.js";
 
 const SUITS = ["♣", "♦", "♥", "♠"];
@@ -1377,22 +1378,30 @@ function App() {
 }
 
 function Header({ online = false, label, onHome }) {
+  const [showRules, setShowRules] = useState(false);
+
   return (
-    <header className="topbar">
-      <a
-        className="brand"
-        href="/"
-        aria-label="Spades Table home"
-        onClick={(event) => {
-          event.preventDefault();
-          onHome();
-        }}
-      >
-        <span className="brand-mark">♠</span>
-        <span>spades<span className="brand-light"> table</span></span>
-      </a>
-      <div className="topbar-right"><span className="local-badge"><span /> {label ?? (online ? "ONLINE ROOM" : "PASS & PLAY")}</span></div>
-    </header>
+    <>
+      <header className="topbar">
+        <a
+          className="brand"
+          href="/"
+          aria-label="Spades Table home"
+          onClick={(event) => {
+            event.preventDefault();
+            onHome();
+          }}
+        >
+          <span className="brand-mark">♠</span>
+          <span>spades<span className="brand-light"> table</span></span>
+        </a>
+        <div className="topbar-right">
+          <button type="button" className="text-button rules-trigger" onClick={() => setShowRules(true)}>Rules</button>
+          <span className="local-badge"><span /> {label ?? (online ? "ONLINE ROOM" : "PASS & PLAY")}</span>
+        </div>
+      </header>
+      {showRules && <GameRulesDialog onClose={() => setShowRules(false)} />}
+    </>
   );
 }
 

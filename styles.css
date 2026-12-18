@@ -37,6 +37,7 @@ button { color: inherit; }
 .brand-mark { color: var(--green); font-size: 1.5rem; }
 .brand-light { color: #a9b0a9; font-weight: 400; }
 .topbar-right { display: flex; align-items: center; gap: 22px; }
+.rules-trigger { min-height: 40px; padding: 7px 11px; }
 .local-badge { color: #a5b0a6; font-size: 0.8125rem; letter-spacing: 1.4px; display: flex; gap: 8px; align-items: center; }
 .local-badge span, .live-pill i { width: 6px; height: 6px; display: inline-block; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px rgba(182, 213, 156, .7); }
 .icon-button { background: none; border: 0; color: #a5b0a6; font-size: 1.25rem; cursor: pointer; }
@@ -341,6 +342,8 @@ input, select, .player-input, .team-name-row input { font-size: 1rem; }
 @media (max-width: 600px) {
   main { width: calc(100% - 24px); }
   .topbar { padding: 0 12px; }
+  .topbar-right { gap: 7px; }
+  .rules-trigger { padding: 7px 9px; }
   .brand { font-size: 1.125rem; }
   .local-badge { font-size: .625rem; letter-spacing: .7px; }
   .setup-view { padding-top: 24px; }
@@ -461,6 +464,24 @@ input, select, .player-input, .team-name-row input { font-size: 1rem; }
 /* Native modal top layer keeps rename fields above the table and other overlays. */
 dialog.rename-dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; overflow-y: auto; }
 dialog.rename-dialog::backdrop { background: rgba(5, 10, 8, .76); }
+
+.rules-dialog { width: min(900px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; margin: auto; }
+.rules-dialog::backdrop { background: rgba(5, 10, 8, .76); }
+.rules-dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+.rules-dialog-heading .eyebrow { margin-bottom: 5px; font-size: .75rem; }
+.rules-dialog-heading h2 { margin: 0; font-family: "Playfair Display", Georgia, serif; font-size: clamp(1.5rem, 4vw, 2rem); }
+.rules-dialog-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 24px; padding-top: 16px; }
+.rules-dialog-content section { min-width: 0; }
+.rules-dialog-content h3 { margin: 0 0 7px; color: var(--green); font-size: 1rem; }
+.rules-dialog-content ul { margin: 0; padding-left: 20px; color: #c4ccc4; }
+.rules-dialog-content li { margin: 0 0 8px; line-height: 1.55; }
+@media (max-width: 620px) {
+  .rules-dialog-content { grid-template-columns: 1fr; gap: 16px; }
+}
+@media (max-width: 360px) {
+  .topbar-right { gap: 5px; }
+  .topbar-right .local-badge { display: none; }
+}
 
 .round-history-scroll { overflow-x: auto; margin-top: 12px; }
 .round-scores .round-history-table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
