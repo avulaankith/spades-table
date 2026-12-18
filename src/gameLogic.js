@@ -17,7 +17,10 @@ function individualRoundResult(player) {
     return { ...result, points: nilPoints - result.bagPenalty };
   }
   const contractPoints = player.tricks < player.bid ? -player.bid * 10 : player.bid * 10;
-  return { ...result, points: contractPoints - result.bagPenalty };
+  const scoredContractPoints = player.comebackBid && player.tricks >= player.bid
+    ? contractPoints * 1.5
+    : contractPoints;
+  return { ...result, points: scoredContractPoints - result.bagPenalty };
 }
 
 function teamRoundResult(team, members) {
@@ -31,7 +34,7 @@ function teamRoundResult(team, members) {
   let contractPoints = 0;
   const contractOvertricks = Math.max(0, tricks - bid);
   if (bid > 0 && tricks >= bid) {
-    contractPoints = bid * 10;
+    contractPoints = bid * 10 * (members.some(player => player.comebackBid) ? 1.5 : 1);
   } else if (bid > 0) {
     contractPoints = -bid * 10;
   }
@@ -68,6 +71,20 @@ export function completeRound(game) {
   const results = game.teams.length
     ? game.teams.map((team, index) => teamRoundResult(team, game.players.filter(player => player.teamIndex === index)))
     : game.players.map(individualRoundResult);
+  const roundBidsAndTricks = game.teams.length
+    ? game.teams.map((_, teamIndex) => {
+      const members = game.players.filter(player => player.teamIndex === teamIndex);
+      return {
+        bid: members.reduce((total, player) => total + (player.bid || 0), 0),
+        tricks: members.reduce((total, player) => total + player.tricks, 0),
+        blindNil: members.some(player => player.blindNil)
+      };
+    })
+    : game.players.map(player => ({
+      bid: player.bid,
+      tricks: player.tricks,
+      blindNil: Boolean(player.blindNil)
+    }));
   const before = game.teams.length ? game.teams : game.players;
   const after = game.teams.length ? scored.teams : scored.players;
   const round = {
@@ -78,6 +95,7 @@ export function completeRound(game) {
       previousScore: before[index].score,
       points: entry.score - before[index].score,
       score: entry.score,
+      ...roundBidsAndTricks[index],
       bagsAdded: results[index].bagsAdded,
       bagsRemoved: results[index].bagsRemoved,
       bags: entry.bags
@@ -154,6 +172,27 @@ export function createTrickHistoryEntry(trick, leadSuit, players, roundNumber, s
   };
 }
 
+export function getRoundPlayedSets(game) {
+  const completedSets = (game.trickHistory ?? [])
+    .filter(entry => entry.roundNumber === game.roundIndex)
+    .map(entry => ({ ...entry, inProgress: false }));
+  const currentSetRecorded = completedSets.some(entry => entry.setNumber === game.trickNumber);
+  if (game.trick?.length && !currentSetRecorded) {
+    completedSets.push({
+      roundNumber: game.roundIndex,
+      setNumber: game.trickNumber,
+      winnerName: null,
+      inProgress: true,
+      cards: game.trick.map(({ playerIndex, card }) => ({
+        playerIndex,
+        playerName: game.players[playerIndex].name,
+        card
+      }))
+    });
+  }
+  return completedSets.sort((first, second) => first.setNumber - second.setNumber);
+}
+
 export function getMaxBidForPlayer(game, playerIndex) {
   const player = game.players[playerIndex];
   if (!player || !game.teams.length || player.teamIndex === null) return game.roundCards;
@@ -165,6 +204,26 @@ export function getMaxBidForPlayer(game, playerIndex) {
   return Math.max(0, game.roundCards - teamBid);
 }
 
+export function canComebackBid(game, playerIndex) {
+  const player = game.players?.[playerIndex];
+  if (!game.comebackBidEnabled || game.phase !== "bidding" || !player || player.bid != null ||
+      getMaxBidForPlayer(game, playerIndex) < 3) return false;
+  const teams = game.teams ?? [];
+  if (teams.length && player.teamIndex !== null) {
+    const team = teams[player.teamIndex];
+    return Boolean(team &&
+      teams.some((opponent, index) => index !== player.teamIndex && opponent.score - team.score >= 200) &&
+      !game.players.some(member => member.teamIndex === player.teamIndex && member.comebackBid));
+  }
+  return game.players.some((opponent, index) => index !== playerIndex && opponent.score - player.score >= 200);
+}
+
+export function getRandomComebackBid(game, playerIndex, random = Math.random) {
+  if (!canComebackBid(game, playerIndex)) return null;
+  const maximumBid = getMaxBidForPlayer(game, playerIndex);
+  return Math.floor(random() * (maximumBid - 2)) + 1;
+}
+
 export function getScoreEntries(game) {
   const isComplete = game.phase === "roundEnd" || game.phase === "gameEnd";
   if (!game.teams.length) {
@@ -174,6 +233,7 @@ export function getScoreEntries(game) {
         name: player.name,
         bid: player.bid === null ? "—" : player.bid,
         tricks: player.tricks,
+        setsWon: player.setsWon ?? 0,
         bags: currentRound?.pendingBags ?? player.bags % 5,
         score: player.score,
         liveScore: player.score,
@@ -182,6 +242,7 @@ export function getScoreEntries(game) {
       };
     });
   }
+
   return game.teams.map((team, teamIndex) => {
     const members = game.players.filter((player) => player.teamIndex === teamIndex);
     const submitted = members.filter((player) => player.bid !== null);
@@ -202,4 +263,77 @@ export function getScoreEntries(game) {
       members: members.map((player) => player.name)
     };
   });
+}
+
+export function getBidHelp(game, playerIndex) {
+  if (!game?.bidHelpEnabled || !["bidding", "playing"].includes(game.phase)) return [];
+  const player = game.players[playerIndex];
+  if (!player) return [];
+
+  const teamMode = game.teams.length > 0;
+  const ownEntry = teamMode ? game.teams[player.teamIndex] : player;
+  const opponentEntries = teamMode
+    ? game.teams.filter((_, index) => index !== player.teamIndex)
+    : game.players.filter((_, index) => index !== playerIndex);
+  const ownScore = ownEntry?.score ?? 0;
+  const opponentScore = Math.max(...opponentEntries.map(entry => entry.score), ownScore);
+  const pointsToTie = Math.max(0, opponentScore - ownScore);
+  const pointsToLead = Math.max(0, opponentScore - ownScore + 1);
+  const contractToTie = Math.ceil(pointsToTie / 10);
+  const contractToLead = Math.ceil(pointsToLead / 10);
+  const teamCommittedBid = teamMode
+    ? game.players.reduce((total, member, index) =>
+      index !== playerIndex && member.teamIndex === player.teamIndex && member.bid !== null
+        ? total + (member.bid || 0)
+        : total, 0)
+    : 0;
+  const currentContractBid = teamMode
+    ? game.players.filter(member => member.teamIndex === player.teamIndex)
+      .reduce((total, member) => total + (member.bid || 0), 0)
+    : player.bid || 0;
+  const subject = teamMode ? ownEntry?.name : player.name;
+  const pointsSource = teamMode ? "team contract" : "contract";
+  const tips = [];
+
+  if (game.phase === "bidding") {
+    const bidToTie = Math.max(0, contractToTie - teamCommittedBid);
+    const bidToLead = Math.max(0, contractToLead - teamCommittedBid);
+    if (bidToTie > getMaxBidForPlayer(game, playerIndex)) {
+      tips.push(`${subject} cannot catch the current score with this round's contract alone.`);
+    } else {
+      tips.push(`${subject} needs a made bid of ${bidToTie} more ${bidToTie === 1 ? "set" : "sets"} to tie, or ${bidToLead} to lead, before bag penalties.`);
+    }
+  } else {
+    const requiredContract = contractToTie;
+    tips.push(currentContractBid >= requiredContract
+      ? `Making ${subject}'s current ${currentContractBid}-set contract is enough to tie the current score.`
+      : `A made ${requiredContract}-set contract is needed to tie the current score; ${subject} currently bid ${currentContractBid}.`);
+  }
+
+  const opponentsWithBids = opponentEntries.map(entry => {
+    if (teamMode) {
+      const teamIndex = game.teams.indexOf(entry);
+      const members = game.players.filter(member => member.teamIndex === teamIndex);
+      if (members.some(member => member.bid === null)) return null;
+      return {
+        name: entry.name,
+        bid: members.reduce((total, member) => total + (member.bid || 0), 0),
+        tricks: members.reduce((total, member) => total + member.tricks, 0)
+      };
+    }
+    return { name: entry.name, bid: entry.bid, tricks: entry.tricks };
+  }).filter(opponent => opponent && opponent.bid > 0);
+
+  if (game.phase === "playing") {
+    const closestContracts = opponentsWithBids
+      .filter(opponent => opponent.tricks < opponent.bid)
+      .sort((first, second) => (first.bid - first.tricks) - (second.bid - second.tricks))
+      .slice(0, 3);
+    for (const opponent of closestContracts) {
+      const remaining = opponent.bid - opponent.tricks;
+      tips.push(`Set ${opponent.name} by holding them below ${opponent.bid} sets; they need ${remaining} more to make their bid.`);
+    }
+  }
+
+  return tips.map(tip => `${tip} (${pointsSource} estimate; Nil and bags are separate.)`);
 }

@@ -16,7 +16,7 @@ export function createDeck(count) {
 }
 
 export function dealRound(players, deckCount, roundCards, dealer, roundIndex = 1) {
-  const dealtPlayers = players.map((player) => ({ ...player, bid: null, blindNil: false, tricks: 0, hand: [] }));
+  const dealtPlayers = players.map((player) => ({ ...player, bid: null, blindNil: false, comebackBid: false, tricks: 0, hand: [] }));
   const deck = createDeck(deckCount);
   const firstPlayer = (dealer + 1) % players.length;
   for (let card = 0; card < roundCards; card += 1) {
@@ -44,7 +44,7 @@ export function dealRound(players, deckCount, roundCards, dealer, roundIndex = 1
   };
 }
 
-export function freshGame(names, deckCount, teamNames = [], startingCards = 3, firstPlayer = 0) {
+export function freshGame(names, deckCount, teamNames = [], startingCards = 3, firstPlayer = 0, options = {}) {
   const maxCards = Math.floor((52 * deckCount) / names.length);
   const dealer = (firstPlayer - 1 + names.length) % names.length;
   const players = names.map((name, index) => ({
@@ -52,6 +52,7 @@ export function freshGame(names, deckCount, teamNames = [], startingCards = 3, f
     teamIndex: teamNames.length ? index % teamNames.length : null,
     score: 0,
     bags: 0,
+    setsWon: 0,
     bid: null,
     tricks: 0,
     hand: []
@@ -64,6 +65,9 @@ export function freshGame(names, deckCount, teamNames = [], startingCards = 3, f
     maxCards,
     firstPlayer,
     teams,
+    blindNilEnabled: Boolean(options.blindNilEnabled),
+    comebackBidEnabled: Boolean(options.comebackBidEnabled),
+    bidHelpEnabled: Boolean(options.bidHelpEnabled),
     scoreHistory: []
   };
 }

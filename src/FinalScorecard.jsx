@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { scorecardData, scorecardText, scorecardImage } from "./scorecard.js";
 import RoundScoreHistory from "./RoundScoreHistory.jsx";
 
-export default function FinalScorecard({ game, onRename, onNewGame, showShareOptions = false, onDismissShareOptions }) {
+export default function FinalScorecard({ game, onRename, onNewGame, onViewCards, showShareOptions = false, onDismissShareOptions }) {
   const { ranked, winners, rounds, note } = scorecardData(game);
   const [file, setFile] = useState(null);
   const [status, setStatus] = useState("");
@@ -62,6 +62,7 @@ export default function FinalScorecard({ game, onRename, onNewGame, showShareOpt
         <button type="button" className="text-button" disabled={!file} onClick={download}>Download image</button>
         <button type="button" className="text-button" onClick={copy}>Copy scores</button>
         <button type="button" className="text-button" onClick={() => window.print()}>Print / PDF</button>
+        <button type="button" className="text-button" onClick={onViewCards}>View cards from last round</button>
         <button type="button" className="text-button" onClick={onRename}>Rename players</button>
         {onNewGame && <button type="button" className="text-button" onClick={onNewGame}>New game with same players</button>}
       </div>
@@ -90,13 +91,13 @@ export default function FinalScorecard({ game, onRename, onNewGame, showShareOpt
         </div>
       )}
       <div className="scorecard-table-wrap" tabIndex={0} role="region" aria-label="Final standings">
-        <table>
+        <table className="standings-table">
           <thead><tr><th scope="col">Place</th><th scope="col">{game.teams.length ? "Team / players" : "Player"}</th><th scope="col">Score</th><th scope="col">Bags</th></tr></thead>
           <tbody>{ranked.map(entry => (
             <tr key={entry.index} className={entry.score === winners[0]?.score && hasScores ? "scorecard-winner" : ""}>
-              <td>{1 + ranked.filter(other => other.score > entry.score).length}</td>
+              <td className="scorecard-place">{1 + ranked.filter(other => other.score > entry.score).length}</td>
               <th scope="row">{entry.name}{entry.members && <small>{entry.members}</small>}</th>
-              <td><strong>{entry.score}</strong></td><td>{entry.bags}</td>
+              <td className="standings-score"><strong>{entry.score}</strong></td><td>{entry.bags}</td>
             </tr>
           ))}</tbody>
         </table>

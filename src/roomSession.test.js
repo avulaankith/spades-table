@@ -8,7 +8,7 @@ function storage() {
 }
 const host = { code: "ABC234", resumeToken: "host-secret", isHost: true, name: "Host name" };
 
-test("refresh restores name and credentials on the same room URL", () => {
+test("saved room restores name and credentials on the matching room URL", () => {
   const saved = storage();
   saveRoomSession(saved, host);
   assert.deepEqual(readRoomSession(saved), host);

@@ -1,9 +1,12 @@
-import { randomBytes } from "node:crypto";
-import { renameGamePlayer } from "../src/gameLogic.js";
+import { randomBytes, randomInt } from "node:crypto";
+import { canComebackBid, getMaxBidForPlayer, renameGamePlayer } from "../src/gameLogic.js";
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const SUITS = ["♣", "♦", "♥", "♠"];
 const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
+const HOUR_MS = 60 * 60_000;
+const MAX_RECONNECT_GRACE_MS = 8 * HOUR_MS;
+const REMATCH_SESSION_EXTENSION_MS = HOUR_MS;
 
 function safeName(value) {
   return typeof value === "string" ? value.trim().slice(0, 18) : "";
@@ -58,7 +61,8 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
     onRoomsChanged([...rooms.values()].map((room) => ({
       code: room.code, hostIndex: room.hostIndex, settings: room.settings,
       status: room.status, draws: room.draws, drawDeck: room.drawDeck,
-      starter: room.starter, game: room.game, reconnectGraceMs: room.reconnectGraceMs,
+      starter: room.starter, game: room.game, rematch: room.rematch,
+      reconnectGraceMs: room.reconnectGraceMs, lastRematchExtensionMs: room.lastRematchExtensionMs,
       seats: room.seats.map((seat) => seat ? {
         name: seat.name, resumeToken: seat.resumeToken, computer: Boolean(seat.computer),
         expiresAt: seat.expiresAt ?? Date.now() + room.reconnectGraceMs
@@ -72,8 +76,11 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
       code: room.code,
       settings: room.settings,
       status: room.status,
+      rematch: Boolean(room.rematch),
       reconnectGraceMs: room.reconnectGraceMs,
+      lastRematchExtensionMs: room.lastRematchExtensionMs ?? 0,
       players: room.seats.map((seat) => seat ? { name: seat.name, connected: seat.socket?.readyState === 1, computer: Boolean(seat.computer), expiresAt: seat.expiresAt ?? null } : null),
+      spectators: room.spectators.map((spectator) => ({ name: spectator.name, connected: spectator.socket?.readyState === 1 })),
       draws: room.draws
     };
     room.seats.forEach((seat, seatIndex) => {
@@ -88,6 +95,15 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
         ...(seatIndex === room.hostIndex && seat.socket === resumedSocket ? { hostGame: room.game } : {})
       });
     });
+    room.spectators.forEach((spectator) => send(spectator.socket, {
+      type: "roomState",
+      room: publicRoom,
+      seatIndex: null,
+      isHost: false,
+      spectator: true,
+      resumeToken: null,
+      game: room.game ? privateGame(room.game, null) : null
+    }));
   }
 
   function fail(socket, message) {
@@ -103,7 +119,7 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
   function removeRoom(room, reason) {
     rooms.delete(room.code);
     saveRooms();
-    room.seats.forEach((seat) => {
+    [...room.seats, ...room.spectators].forEach((seat) => {
       if (!seat) return;
       clearTimeout(seat.disconnectTimer);
       send(seat.socket, { type: "roomClosed", reason });
@@ -123,8 +139,8 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
       ? settings.teamNames.map(safeName).filter(Boolean).slice(0, 2)
       : [];
     if (!hostName) return fail(socket, "Enter your name before creating a room.");
-    if (!Number.isInteger(playerCount) || playerCount < 2 || playerCount > 14 || (playerCount !== 3 && playerCount % 2 !== 0)) {
-      return fail(socket, "Choose 2, 3, 4, 6, 8, 10, 12, or 14 player seats.");
+    if (!Number.isInteger(playerCount) || playerCount < 2 || playerCount > 16 || (playerCount !== 3 && playerCount % 2 !== 0)) {
+      return fail(socket, "Choose 2, 3, 4, 6, 8, 10, 12, 14, or 16 player seats.");
     }
     if (!Number.isInteger(deckCount) || deckCount < 1 || deckCount > 6 ||
         !Number.isInteger(startingCards) || startingCards < 1 || startingCards > maxCards) {
@@ -143,8 +159,15 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
       hostIndex: 0,
       reconnectGraceMs,
       seats,
-      settings: { playerCount, deckCount, startingCards, teamNames },
+      spectators: [],
+      settings: {
+        playerCount, deckCount, startingCards, teamNames,
+        blindNilEnabled: Boolean(settings.blindNilEnabled),
+        comebackBidEnabled: Boolean(settings.comebackBidEnabled),
+        bidHelpEnabled: Boolean(settings.bidHelpEnabled)
+      },
       status: "lobby",
+      rematch: false,
       draws: Array(playerCount).fill(null),
       drawDeck: [],
       game: null
@@ -161,7 +184,13 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
     const room = rooms.get(code);
     if (!name) return fail(socket, "Enter your name to join.");
     if (!room) return fail(socket, "Room not found. Check the code and try again.");
-    if (room.status !== "lobby") return fail(socket, "This game has already started.");
+    if (message.spectator === true) {
+      room.spectators.push({ name, socket });
+      connections.set(socket, { code, seatIndex: null, isHost: false, spectator: true });
+      publish(room);
+      return;
+    }
+    if (room.status !== "lobby") return fail(socket, "This game has already started. Join as a spectator to watch.");
     const seatIndex = room.seats.findIndex((seat) => seat === null);
     if (seatIndex < 0) return fail(socket, "This room is full.");
     room.seats[seatIndex] = { name, socket, resumeToken: randomBytes(24).toString("hex") };
@@ -172,7 +201,7 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
   function handleAction(socket, message) {
     const connection = connections.get(socket);
     const room = connection && rooms.get(connection.code);
-    if (!room?.game || connection.isHost) return fail(socket, "That action is not available.");
+    if (!room?.game || connection.isHost || connection.spectator) return fail(socket, "That action is not available.");
     if (room.host?.readyState !== 1) return fail(socket, "The host is reconnecting. Try again when they return.");
     const action = message.action;
     const expectedSeat = room.game.phase === "bidding"
@@ -188,6 +217,9 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
         (!Number.isInteger(action.bid) || action.bid < 0 || action.bid > room.game.roundCards)) {
       return fail(socket, "Choose a valid bid.");
     }
+    if (action.type === "bid" && action.comebackBid) {
+      return fail(socket, "Use the random Comeback Bid option to receive its bid.");
+    }
     if (action.type === "bid" && room.game.teams?.length) {
       const teamIndex = room.game.players[connection.seatIndex]?.teamIndex;
       const existingTeamBid = room.game.players.reduce((total, player, index) =>
@@ -200,12 +232,15 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
       }
     }
     if (action.type === "bid" && action.blindNil) {
-      const teamIndex = room.game.players[connection.seatIndex]?.teamIndex;
-      const team = room.game.teams?.[teamIndex];
-      const eligible = action.bid === 0 && team &&
-        room.game.teams.some((other, index) => index !== teamIndex && other.score - team.score >= 200) &&
-        !room.game.players.some((player) => player.teamIndex === teamIndex && player.blindNil);
-      if (!eligible) return fail(socket, "Blind Nil is only available to a team trailing by 200 points or more.");
+      const player = room.game.players[connection.seatIndex];
+      if (!room.settings.blindNilEnabled || action.bid !== 0 || !player) {
+        return fail(socket, "Blind Nil is disabled or the bid is invalid for this game.");
+      }
+      const eligible = room.game.teams?.length
+        ? room.game.teams.some((other, index) => index !== player.teamIndex && other.score - room.game.teams[player.teamIndex].score >= 200) &&
+          !room.game.players.some((member) => member.teamIndex === player.teamIndex && member.blindNil)
+        : room.game.players.some((other, index) => index !== connection.seatIndex && other.score - player.score >= 200);
+      if (!eligible) return fail(socket, "Blind Nil requires your team or player to trail by 200 points or more.");
     }
     if (action.type === "playCard" &&
         (typeof action.cardId !== "string" || action.cardId.length > 100)) {
@@ -218,11 +253,39 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
     });
   }
 
+  function handleComebackBid(socket) {
+    const connection = connections.get(socket);
+    const room = connection && rooms.get(connection.code);
+    if (!room?.game || !connection || connection.spectator) {
+      return fail(socket, "That action is not available.");
+    }
+    if (!room.settings.comebackBidEnabled || !room.game.comebackBidEnabled) {
+      return fail(socket, "Comeback Bid is disabled for this game.");
+    }
+    if (room.game.phase !== "bidding" || connection.seatIndex !== room.game.bidIndex) {
+      return fail(socket, "It is not your bidding turn.");
+    }
+    if (room.host?.readyState !== 1) {
+      return fail(socket, "The host is reconnecting. Try again when they return.");
+    }
+    if (!canComebackBid(room.game, connection.seatIndex)) {
+      return fail(socket, "Comeback Bid requires a 200-point deficit and room for a valid random bid.");
+    }
+    const maximumBid = getMaxBidForPlayer(room.game, connection.seatIndex);
+    const bid = randomInt(1, maximumBid - 1);
+    send(room.host, {
+      type: "playerAction",
+      playerIndex: connection.seatIndex,
+      action: { type: "bid", bid, comebackBid: true }
+    });
+  }
+
   function handleStartDraw(socket) {
     const room = hostRoom(socket);
     if (!room || room.status !== "lobby") return fail(socket, "The room is not ready to start.");
     if (room.seats.some((seat) => seat?.socket?.readyState !== 1)) return fail(socket, "Wait for every player to join first.");
     room.status = "drawing";
+    room.rematch = false;
     room.drawDeck = shuffledDeck(room.settings.deckCount);
     room.draws = Array(room.settings.playerCount).fill(null);
     publish(room);
@@ -231,6 +294,7 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
   function handleDrawCard(socket) {
     const connection = connections.get(socket);
     const room = connection && rooms.get(connection.code);
+    if (connection?.spectator) return fail(socket, "Spectators cannot draw a starter card.");
     if (!room || room.status !== "drawing") return fail(socket, "The card draw is not active.");
     if (room.draws[connection.seatIndex]) return fail(socket, "You already drew a card.");
     room.draws[connection.seatIndex] = room.drawDeck.pop();
@@ -241,6 +305,7 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
       );
       const starterIndex = tiedPlayers[randomBytes(4).readUInt32BE() % tiedPlayers.length];
       room.status = "starting";
+      room.rematch = false;
       room.starter = {
         starterIndex,
         card: room.draws[starterIndex],
@@ -259,6 +324,7 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
     if (room.seats.some((seat) => seat?.socket?.readyState !== 1)) return fail(socket, "Wait for every player to join first.");
     const starterIndex = randomBytes(4).readUInt32BE() % room.settings.playerCount;
     room.status = "starting";
+    room.rematch = false;
     room.starter = { starterIndex, card: null, randomTieBreak: false };
     saveRooms();
     room.seats.forEach((seat) => send(seat?.socket, { type: "starterSelected", ...room.starter }));
@@ -288,6 +354,27 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
     publish(room);
   }
 
+  function handleRematch(socket) {
+    const room = hostRoom(socket);
+    if (!room || room.status !== "playing" || room.game?.phase !== "gameEnd") {
+      return fail(socket, "Only the host can return a finished game to its lobby.");
+    }
+    const extensionMs = Math.min(
+      REMATCH_SESSION_EXTENSION_MS,
+      Math.max(0, MAX_RECONNECT_GRACE_MS - room.reconnectGraceMs)
+    );
+    room.reconnectGraceMs += extensionMs;
+    room.lastRematchExtensionMs = extensionMs;
+    room.seats.forEach((_, index) => extendReservation(room, index, extensionMs));
+    room.status = "lobby";
+    room.rematch = true;
+    room.game = null;
+    room.starter = null;
+    room.drawDeck = [];
+    room.draws = Array(room.settings.playerCount).fill(null);
+    publish(room);
+  }
+
   function handleMessage(socket, message) {
     if (!message || typeof message !== "object") return fail(socket, "Invalid room message.");
     switch (message.type) {
@@ -295,7 +382,9 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
       case "joinRoom": return handleJoin(socket, message);
       case "resumeRoom": return handleResume(socket, message);
       case "action": return handleAction(socket, message);
+      case "requestComebackBid": return handleComebackBid(socket);
       case "swapTeams": return handleSwapTeams(socket, message);
+      case "rematch": return handleRematch(socket);
       case "startDraw": return handleStartDraw(socket);
       case "drawCard": return handleDrawCard(socket);
       case "randomStarter": return handleRandomStarter(socket);
@@ -314,8 +403,12 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
         const connection = connections.get(socket);
         const room = connection && rooms.get(connection.code);
         if (!room) return fail(socket, "Join a room first.");
-        if (![2, 4, 8].includes(message.hours)) return fail(socket, "Choose 2, 4, or 8 hours.");
-        room.reconnectGraceMs = Math.max(room.reconnectGraceMs, message.hours * 60 * 60_000);
+        if (connection.spectator) return fail(socket, "Spectators cannot change room settings.");
+        const minimumHours = Math.ceil(room.reconnectGraceMs / HOUR_MS);
+        if (!Number.isInteger(message.hours) || message.hours < minimumHours || message.hours > 8) {
+          return fail(socket, `Choose a reconnect window between ${minimumHours} and 8 hours.`);
+        }
+        room.reconnectGraceMs = message.hours * HOUR_MS;
         for (const [index, seat] of room.seats.entries()) {
           if (seat && !seat.socket && !seat.computer) reserveSeat(room, index);
         }
@@ -327,7 +420,7 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
         const room = connection && rooms.get(connection.code);
         const index = message.playerIndex;
         const name = safeName(message.name);
-        if (!room || !Number.isInteger(index) || !room.seats[index] || !name ||
+        if (!room || connection.spectator || !Number.isInteger(index) || !room.seats[index] || !name ||
             (!connection.isHost && connection.seatIndex !== index)) {
           return fail(socket, "You can rename your own seat; the host can rename any player.");
         }
@@ -367,6 +460,7 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
       const connection = connections.get(member?.socket);
       if (connection) connection.isHost = index === room.hostIndex;
     });
+    send(previousSocket, { type: "sessionReplaced" });
     previousSocket?.close?.();
     publish(room, socket);
     if (seatIndex === room.hostIndex && room.status === "starting") {
@@ -416,11 +510,27 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
     seat.disconnectTimer.unref?.();
   }
 
+  function extendReservation(room, index, extensionMs) {
+    const seat = room.seats[index];
+    if (!seat || seat.socket || seat.computer || !seat.expiresAt || extensionMs <= 0) return;
+    clearTimeout(seat.disconnectTimer);
+    seat.expiresAt += extensionMs;
+    seat.disconnectTimer = setTimeout(() => expireSeat(room, index), Math.max(0, seat.expiresAt - Date.now()));
+    seat.disconnectTimer.unref?.();
+  }
+
   function disconnect(socket, intentional = false) {
     const connection = connections.get(socket);
     if (!connection) return;
     connections.delete(socket);
     const room = rooms.get(connection.code);
+    if (connection.spectator) {
+      if (room) {
+        room.spectators = room.spectators.filter((spectator) => spectator.socket !== socket);
+        publish(room);
+      }
+      return;
+    }
     const seat = room?.seats[connection.seatIndex];
     if (!seat || seat.socket !== socket) return;
     seat.socket = null;
@@ -435,7 +545,10 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
 
   for (const saved of initialRooms) {
     if (!saved?.code || !Array.isArray(saved.seats)) continue;
-    const room = { ...saved, host: null, reconnectGraceMs: saved.reconnectGraceMs ?? reconnectGraceMs,
+    const room = {
+      ...saved, host: null, spectators: [], rematch: Boolean(saved.rematch),
+      reconnectGraceMs: saved.reconnectGraceMs ?? reconnectGraceMs,
+      lastRematchExtensionMs: saved.lastRematchExtensionMs ?? 0,
       seats: saved.seats.map((seat) => seat ? { ...seat, socket: null } : null) };
     rooms.set(room.code, room);
     room.seats.forEach((seat, index) => {

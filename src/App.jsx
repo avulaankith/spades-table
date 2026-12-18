@@ -7,18 +7,23 @@ import {
   renameGamePlayer,
   createTrickHistoryEntry,
   getScoreEntries,
-  getMaxBidForPlayer
+  getRoundPlayedSets,
+  getBidHelp,
+  canComebackBid,
+  getMaxBidForPlayer,
+  getRandomComebackBid
 } from "./gameLogic.js";
 
 import { createDeck, dealRound, freshGame } from "./gameSetup.js";
 import FinalScorecard from "./FinalScorecard.jsx";
 import RoundScoreHistory, { RoundScoresDialog } from "./RoundScoreHistory.jsx";
+import RoundCardViewer from "./RoundCardViewer.jsx";
 import { readRoomSession, saveRoomSession } from "./roomSession.js";
 
 const SUITS = ["♣", "♦", "♥", "♠"];
 
 const DEFAULT_NAMES = ["You", "Alex", "Jordan", "Sam", "Taylor", "Morgan", "Riley", "Casey"];
-const PLAYER_COUNTS = [2, 3, 4, 6, 8, 10, 12, 14];
+const PLAYER_COUNTS = [2, 3, 4, 6, 8, 10, 12, 14, 16];
 
 function normalizeRoomCode(value) {
   const inviteCode = value.match(/[?&]room=([^&#\s]+)/i)?.[1];
@@ -36,20 +41,26 @@ function getRoundPlan(startingCards, maxCards) {
 }
 
 function App() {
-  const initialRoomCode = new URLSearchParams(window.location.search).get("room") ?? "";
+  const searchParams = new URLSearchParams(window.location.search);
+  const initialRoomCode = searchParams.get("room") ?? "";
+  const initialSpectator = searchParams.get("spectator") === "1";
   const [names, setNames] = useState(DEFAULT_NAMES.slice(0, 2));
   const [deckCount, setDeckCount] = useState(1);
   const [startingCards, setStartingCards] = useState(3);
   const [teamNames, setTeamNames] = useState(["Team 1", "Team 2"]);
   const [scoringMode, setScoringMode] = useState("teams");
+  const [spadesMode, setSpadesMode] = useState("standard");
+  const [comebackBidEnabled, setComebackBidEnabled] = useState(false);
+  const [bidHelpEnabled, setBidHelpEnabled] = useState(false);
   const [playMode, setPlayMode] = useState(initialRoomCode ? "join" : "local");
   const [joinCode, setJoinCode] = useState(normalizeRoomCode(initialRoomCode));
   const [joinName, setJoinName] = useState("");
+  const [joinAsSpectator, setJoinAsSpectator] = useState(initialSpectator);
   const [game, setGame] = useState(null);
   const [room, setRoom] = useState(null);
   const [roomError, setRoomError] = useState("");
   const [savedRoomSession, setSavedRoomSession] = useState(() => {
-    try { return readRoomSession(window.sessionStorage); } catch { return null; }
+    try { return readRoomSession(window.localStorage); } catch { return null; }
   });
   const [drawSetup, setDrawSetup] = useState(null);
   const [error, setError] = useState("");
@@ -57,6 +68,7 @@ function App() {
   const [renaming, setRenaming] = useState(false);
   const [showShareOptions, setShowShareOptions] = useState(false);
   const [showRoundScores, setShowRoundScores] = useState(false);
+  const [showRoundCards, setShowRoundCards] = useState(false);
   const [sessionPrompt, setSessionPrompt] = useState(false);
   const [sessionHours, setSessionHours] = useState(2);
   useEffect(() => {
@@ -71,13 +83,13 @@ function App() {
   const restoredSessionRef = useRef(false);
   function persistRoomSession(session) {
     setSavedRoomSession(session);
-    try { saveRoomSession(window.sessionStorage, session); } catch { /* Storage may be blocked. */ }
+    try { saveRoomSession(window.localStorage, session); } catch { /* Storage may be blocked. */ }
   }
   useEffect(() => {
     if (restoredSessionRef.current) return;
     restoredSessionRef.current = true;
     let saved;
-    try { saved = readRoomSession(window.sessionStorage, normalizeRoomCode(initialRoomCode)); } catch { return; }
+    try { saved = readRoomSession(window.localStorage, normalizeRoomCode(initialRoomCode)); } catch { return; }
     if (!saved) return;
     setJoinName(saved.name ?? "");
     setJoinCode(saved.code);
@@ -188,6 +200,9 @@ function App() {
       names: cleanNames,
       deckCount,
       teamNames: cleanTeamNames,
+      blindNilEnabled: spadesMode === "blindNil",
+      comebackBidEnabled,
+      bidHelpEnabled,
       startingCards: Math.min(startingCards, cardsEach),
       participants: cleanNames.map((_, index) => index),
       currentDraws: {},
@@ -202,7 +217,8 @@ function App() {
       setup.deckCount,
       setup.teamNames,
       setup.startingCards,
-      firstPlayer
+      firstPlayer,
+      { blindNilEnabled: setup.blindNilEnabled, comebackBidEnabled: setup.comebackBidEnabled, bidHelpEnabled: setup.bidHelpEnabled }
     );
     nextGame.firstTurnCard = card;
     nextGame.firstTurnName = setup.names[firstPlayer];
@@ -264,7 +280,10 @@ function App() {
     roomReadyRef.current = false;
     clearTimeout(reconnectTimerRef.current);
     const resuming = message.type === "resumeRoom";
-    if (!resuming) roomSetupRef.current = setup;
+    if (!resuming) {
+      roomSetupRef.current = setup;
+      resumeRef.current = null;
+    }
     const isHost = resuming ? roomRef.current?.isHost : message.type === "createRoom";
     const connectingRoom = resuming
       ? { ...roomRef.current, status: "reconnecting" }
@@ -300,10 +319,15 @@ function App() {
         const nextRoom = {
           ...response.room,
           seatIndex: response.seatIndex,
-          isHost: response.isHost
+          isHost: response.isHost,
+          spectator: Boolean(response.spectator)
         };
-        resumeRef.current = { type: "resumeRoom", code: response.room.code, resumeToken: response.resumeToken };
-        persistRoomSession({ code: response.room.code, resumeToken: response.resumeToken, isHost: response.isHost, name: response.room.players[response.seatIndex]?.name });
+        if (response.spectator) {
+          resumeRef.current = null;
+        } else {
+          resumeRef.current = { type: "resumeRoom", code: response.room.code, resumeToken: response.resumeToken };
+          persistRoomSession({ code: response.room.code, resumeToken: response.resumeToken, isHost: response.isHost, name: response.room.players[response.seatIndex]?.name });
+        }
         if (response.isHost && !roomSetupRef.current) {
           roomSetupRef.current = {
             ...response.room.settings,
@@ -313,6 +337,11 @@ function App() {
         if (response.isHost && response.hostGame) {
           gameRef.current = response.hostGame;
           setGame(response.hostGame);
+        }
+        if (!response.game && response.room.status === "lobby") {
+          gameRef.current = null;
+          setGame(null);
+          setShowRoundCards(false);
         }
         roomRef.current = nextRoom;
         setRoom(nextRoom);
@@ -327,7 +356,7 @@ function App() {
       } else if (response.type === "roomClosed") {
         resumeRef.current = null;
         roomReadyRef.current = false;
-        persistRoomSession(null);
+        if (!roomRef.current?.spectator) persistRoomSession(null);
         clearTimeout(reconnectTimerRef.current);
         socket.close();
         socketRef.current = null;
@@ -335,6 +364,15 @@ function App() {
         setRoom(null);
         setGame(null);
         setRoomError(response.reason);
+      } else if (response.type === "sessionReplaced") {
+        resumeRef.current = null;
+        roomReadyRef.current = false;
+        clearTimeout(reconnectTimerRef.current);
+        socketRef.current = null;
+        roomRef.current = roomRef.current ? { ...roomRef.current, status: "disconnected" } : null;
+        setRoom(roomRef.current);
+        setRoomError("This room is active in another tab. Use that tab to continue.");
+        socket.close();
       } else if (response.type === "error") {
         setRoomError(response.message);
         if (!roomReadyRef.current) {
@@ -393,6 +431,9 @@ function App() {
       names: cleanNames,
       deckCount,
       teamNames: cleanTeamNames,
+      blindNilEnabled: spadesMode === "blindNil",
+      comebackBidEnabled,
+      bidHelpEnabled,
       startingCards: Math.min(startingCards, cardsEach)
     };
     setError("");
@@ -403,14 +444,17 @@ function App() {
         playerCount: cleanNames.length,
         deckCount,
         startingCards: setup.startingCards,
-        teamNames: cleanTeamNames
+        teamNames: cleanTeamNames,
+        blindNilEnabled: setup.blindNilEnabled,
+        comebackBidEnabled: setup.comebackBidEnabled,
+        bidHelpEnabled: setup.bidHelpEnabled
       }
     }, setup);
   }
 
   function rejoinSavedRoom() {
     let saved;
-    try { saved = readRoomSession(window.sessionStorage); } catch { /* Use the in-memory session. */ }
+    try { saved = readRoomSession(window.localStorage); } catch { /* Use the in-memory session. */ }
     saved ??= savedRoomSession;
     if (!saved) return;
     resumeRef.current = { type: "resumeRoom", code: saved.code, resumeToken: saved.resumeToken };
@@ -420,8 +464,8 @@ function App() {
 
   function joinOnlineRoom() {
     let saved;
-    try { saved = readRoomSession(window.sessionStorage, normalizeRoomCode(joinCode)); } catch { /* Storage unavailable. */ }
-    if (saved) { rejoinSavedRoom(); return; }
+    try { saved = readRoomSession(window.localStorage, normalizeRoomCode(joinCode)); } catch { /* Storage unavailable. */ }
+    if (saved && !joinAsSpectator) { rejoinSavedRoom(); return; }
     if (!joinCode.trim() || !joinName.trim()) {
       setRoomError("Enter both a room code and your name.");
       return;
@@ -429,7 +473,8 @@ function App() {
     connectToRoom({
       type: "joinRoom",
       code: normalizeRoomCode(joinCode),
-      name: joinName
+      name: joinName,
+      spectator: joinAsSpectator
     });
   }
 
@@ -453,6 +498,15 @@ function App() {
     }
   }
 
+  function submitComebackBid() {
+    if (room) {
+      sendRoomMessage({ type: "requestComebackBid" });
+      return;
+    }
+    const bid = getRandomComebackBid(game, activeIndex);
+    if (bid !== null) setBid(bid, false, null, true);
+  }
+
   function submitCard(cardId) {
     if (room && !room.isHost) {
       sendRoomMessage({ type: "action", action: { type: "playCard", cardId } });
@@ -461,12 +515,12 @@ function App() {
     }
   }
 
-  async function copyRoomLink() {
+  async function copyRoomLink(spectator = false) {
     if (!room?.code) return;
-    const link = `${window.location.origin}${window.location.pathname}?room=${room.code}`;
+    const link = `${window.location.origin}${window.location.pathname}?room=${room.code}${spectator ? "&spectator=1" : ""}`;
     try {
       await navigator.clipboard.writeText(link);
-      setRoomError("Invite link copied.");
+      setRoomError(spectator ? "Spectator invite link copied." : "Player invite link copied.");
     } catch {
       setRoomError("Copy failed. Share this room code instead: " + room.code);
     }
@@ -520,13 +574,17 @@ function App() {
     window.scrollTo(0, 0);
   }
 
-  function setBid(bid, blindNil = false, requestedPlayer = null) {
+  function setBid(bid, blindNil = false, requestedPlayer = null, comebackBid = false) {
     setGame((current) => {
       if (!current || requestedPlayer !== null && current.bidIndex !== requestedPlayer) return current;
+      if (blindNil && (!current.blindNilEnabled || bid !== 0)) return current;
+      if (comebackBid && (!canComebackBid(current, current.bidIndex) ||
+          bid < 1 || bid > getMaxBidForPlayer(current, current.bidIndex) - 2)) return current;
       if (bid > getMaxBidForPlayer(current, current.bidIndex)) return current;
       const next = structuredClone(current);
       next.players[next.bidIndex].bid = bid;
       next.players[next.bidIndex].blindNil = blindNil;
+      next.players[next.bidIndex].comebackBid = comebackBid;
       next.bidReveal = false;
       if (next.players.every((player) => player.bid !== null)) {
         next.phase = "playing";
@@ -567,6 +625,7 @@ function App() {
         const winner = historyEntry.winnerIndex;
         next.trickHistory = [...(next.trickHistory ?? []), historyEntry];
         next.players[winner].tricks += 1;
+        next.players[winner].setsWon = (next.players[winner].setsWon ?? 0) + 1;
         const winnerTeamIndex = next.players[winner].teamIndex;
         if (winnerTeamIndex !== null) {
           next.teams[winnerTeamIndex].setsWon = (next.teams[winnerTeamIndex].setsWon ?? 0) + 1;
@@ -581,7 +640,7 @@ function App() {
   }
 
   remoteActionRef.current = (playerIndex, action) => {
-    if (action.type === "bid") setBid(action.bid, Boolean(action.blindNil), playerIndex);
+    if (action.type === "bid") setBid(action.bid, Boolean(action.blindNil), playerIndex, Boolean(action.comebackBid));
     if (action.type === "playCard") playCard(action.cardId, playerIndex);
   };
 
@@ -600,17 +659,25 @@ function App() {
   function newGame() {
     setShowShareOptions(false);
     setShowRoundScores(false);
+    setShowRoundCards(false);
     setRenaming(false);
     if (game?.phase === "gameEnd") {
       if (room && (!room.isHost || !roomReadyRef.current)) {
         setRoomError("Wait for the host to reconnect before starting a new game.");
         return;
       }
+      if (room) {
+        sendRoomMessage({ type: "rematch" });
+        return;
+      }
       startWithFirstPlayer({
         names: game.players.map(player => player.name),
         deckCount: game.deckCount,
         teamNames: game.teams.map(team => team.name),
-        startingCards: game.startingCards ?? room?.settings?.startingCards ?? startingCards
+        startingCards: game.startingCards ?? room?.settings?.startingCards ?? startingCards,
+        blindNilEnabled: game.blindNilEnabled,
+        comebackBidEnabled: game.comebackBidEnabled,
+        bidHelpEnabled: game.bidHelpEnabled
       }, (game.firstPlayer + 1) % game.players.length);
       return;
     }
@@ -642,10 +709,10 @@ function App() {
         <div className="modal-backdrop">
           <section className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="session-title">
             <h2 id="session-title">Leave or extend your session?</h2>
-            <p>Stay connected as long as you like. Extend the time reserved for disconnected players. If you leave, a computer covers your seat. Rejoin from this tab within the reconnect window to keep your name and seat.</p>
+            <p>Stay connected as long as you like. Extend the time reserved for disconnected players. If you leave, a computer covers your seat. Reopen this room in the same browser within the reconnect window to keep your name and seat.</p>
             <label htmlFor="session-hours">Reconnect window</label>
             <select id="session-hours" autoFocus value={sessionHours} onChange={(event) => setSessionHours(Number(event.target.value))}>
-              {[2, 4, 8].map((hours) => <option key={hours} value={hours} disabled={hours * 3_600_000 < (room.reconnectGraceMs ?? 0)}>{hours} hours</option>)}
+              {Array.from({ length: 7 }, (_, index) => index + 2).map((hours) => <option key={hours} value={hours} disabled={hours * 3_600_000 < (room.reconnectGraceMs ?? 0)}>{hours} hours</option>)}
             </select>
             <div className="room-actions">
               <button type="button" className="text-button" onClick={() => setSessionPrompt(false)}>Keep playing</button>
@@ -689,6 +756,7 @@ function App() {
         onRandomStarter={chooseRoomRandomStarter}
         onSwapTeams={(firstIndex, secondIndex) => sendRoomMessage({ type: "swapTeams", firstIndex, secondIndex })}
         onCopyLink={copyRoomLink}
+        onCopySpectatorLink={() => copyRoomLink(true)}
         onLeave={() => setSessionPrompt(true)}
         sessionControls={sessionControls}
       />
@@ -749,6 +817,19 @@ function App() {
                       onChange={(event) => setJoinName(event.target.value)}
                     />
                   </label>
+                  <fieldset className="mode-choice spectator-choice">
+                    <legend>Join as</legend>
+                    <label>
+                      <input type="radio" name="join-role" checked={!joinAsSpectator}
+                        onChange={() => setJoinAsSpectator(false)} />
+                      <span>Player</span>
+                    </label>
+                    <label>
+                      <input type="radio" name="join-role" checked={joinAsSpectator}
+                        onChange={() => setJoinAsSpectator(true)} />
+                      <span>Spectator · view only</span>
+                    </label>
+                  </fieldset>
                   <p className="join-room-help">Enter the six-character code or paste the invite link.</p>
                   <button type="button" className="primary-button" onClick={joinOnlineRoom}>Join room <span>→</span></button>
                   <p className="error-message" role="alert">{roomError}</p>
@@ -756,7 +837,7 @@ function App() {
               ) : (
                 <>
               <div className="players-heading">
-                <label>Players <span className="subtle">(2, 3, 4, then even numbers to 14)</span></label>
+                <label>Players <span className="subtle">(2, 3, 4, then even numbers to 16)</span></label>
                 <span className="subtle">{names.length} {names.length === 1 ? "player" : "players"}</span>
               </div>
                   <label className="setting-control">
@@ -837,7 +918,7 @@ function App() {
                       </label>
                     ))}
                   </div>
-                  <p className="team-score-note">All teammates’ bids and tricks combine into one team contract. Only tricks above the combined bid count as team bags. Blind Nil is available when a team trails by 200 points.</p>
+                  <p className="team-score-note">All teammates’ bids and tricks combine into one team contract. Only tricks above the combined bid count as team bags.</p>
                 </section>
               ) : (
                 <p className="mode-note">
@@ -846,6 +927,35 @@ function App() {
                     : "Individual scoring for 2–3 players. Nil scores 0; sets won add bags only. Teams are available from 4 players."}
                 </p>
               )}
+              <fieldset className="mode-choice rules-choice">
+                <legend>Spades rules</legend>
+                <label>
+                  <input type="radio" name="spades-mode" checked={spadesMode === "standard"}
+                    onChange={() => setSpadesMode("standard")} />
+                  <span>Standard Spades</span>
+                </label>
+                <label>
+                  <input type="radio" name="spades-mode" checked={spadesMode === "blindNil"}
+                    onChange={() => setSpadesMode("blindNil")} />
+                  <span>Blind Nil variant</span>
+                </label>
+                <p className="rule-mode-note">{spadesMode === "standard"
+                  ? "Standard mode: Blind Nil is disabled."
+                  : "Blind Nil mode: a player or team 200+ points behind may bid 0 without seeing the bidder’s hand. Success earns 200 points; taking any set loses 200. Teams may have one Blind Nil per round."}</p>
+              </fieldset>
+              <label className="bid-help-toggle">
+                <input type="checkbox" checked={comebackBidEnabled}
+                  onChange={event => setComebackBidEnabled(event.target.checked)} />
+                <span>Enable optional Comeback Bid for players/teams 200+ behind</span>
+              </label>
+              {comebackBidEnabled && <p className="rule-mode-note">
+                With your hand visible, the game assigns a random bid from 1 through your maximum legal bid minus 2. If your contract succeeds, its contract points are multiplied by 1.5. One use per player/team per round; no option when your maximum bid is below 3.
+              </p>}
+              <label className="bid-help-toggle">
+                <input type="checkbox" checked={bidHelpEnabled}
+                  onChange={event => setBidHelpEnabled(event.target.checked)} />
+                <span>Show optional bid and score tips during play</span>
+              </label>
               <div className="settings-grid">
                 <label className="setting-control">
                   <span>Card sets</span>
@@ -901,17 +1011,23 @@ function App() {
   const activeIndex = game.phase === "bidding" ? game.bidIndex : game.turn;
   const activePlayer = game.players[activeIndex];
   const maxBid = getMaxBidForPlayer(game, activeIndex);
-  const isMyTurn = !room || activeIndex === room.seatIndex;
-  const handPlayer = room ? game.players[room.seatIndex] : activePlayer;
+  const isSpectator = Boolean(room?.spectator);
+  const isMyTurn = !room || !isSpectator && activeIndex === room.seatIndex;
+  const handPlayer = isSpectator ? null : room ? game.players[room.seatIndex] : activePlayer;
   const activeTeam = game.teams[activePlayer.teamIndex];
-  const canBlindNil = Boolean(game.teams.length && activeTeam &&
-    game.teams.some((team, index) => index !== activePlayer.teamIndex && team.score - activeTeam.score >= 200) &&
-    !game.players.some((player) => player.teamIndex === activePlayer.teamIndex && player.blindNil));
+  const canBlindNil = Boolean(game.blindNilEnabled && (game.teams.length
+  ? activeTeam && game.teams.some((team, index) => index !== activePlayer.teamIndex && team.score - activeTeam.score >= 200) &&
+    !game.players.some((player) => player.teamIndex === activePlayer.teamIndex && player.blindNil)
+  : game.players.some((player, index) => index !== activeIndex && player.score - activePlayer.score >= 200)));
+  const canTakeComebackBid = Boolean(!isSpectator && isMyTurn && canComebackBid(game, activeIndex));
   const hideHandForBlindChoice = game.phase === "bidding" && isMyTurn && canBlindNil && !game.bidReveal;
   const turnPlayer = game.phase === "bidding" || game.phase === "playing" ? activePlayer : null;
   const roundNumber = game.roundIndex;
+  const nextRoundCards = Math.min(game.roundCards + 1, game.maxCards);
   const winner = game.phase === "trickComplete" ? game.players[game.lastWinner] : null;
   const scoreEntries = getScoreEntries(game);
+  const playedSets = getRoundPlayedSets(game);
+  const playedCardCount = playedSets.reduce((total, set) => total + set.cards.length, 0);
 
   if (isGameEnd) return (
     <div className="app-shell final-scorecard-page">
@@ -921,12 +1037,19 @@ function App() {
         {roomError && <p role="status">{roomError}</p>}
         <FinalScorecard
           game={game}
-          onRename={() => setRenaming(true)}
+          onRename={isSpectator ? null : () => setRenaming(true)}
           onNewGame={!room || room.isHost ? newGame : null}
+          onViewCards={() => setShowRoundCards(true)}
           showShareOptions={showShareOptions}
           onDismissShareOptions={() => setShowShareOptions(false)}
         />
       </main>
+      {showRoundCards && <RoundCardViewer
+        sets={playedSets}
+        playerCount={game.players.length}
+        deckCount={game.deckCount}
+        onClose={() => setShowRoundCards(false)}
+      />}
       {renameDialog}
       <Footer />
     </div>
@@ -943,8 +1066,8 @@ function App() {
           )}
           <div className="game-header">
             <div>
-              <p className="eyebrow">{isGameEnd ? "GAME COMPLETE" : `ROUND ${String(roundNumber).padStart(2, "0")} · ${game.roundCards} CARDS`}</p>
-              <h1>{isGameEnd ? "Final scores." : isRoundEnd ? "Round in the books." : "The table is yours."}</h1>
+              <p className="eyebrow">{isSpectator ? "SPECTATING · LIVE GAME" : isGameEnd ? "GAME COMPLETE" : `ROUND ${String(roundNumber).padStart(2, "0")} · ${game.roundCards} ${game.roundCards === 1 ? "CARD" : "CARDS"}`}</p>
+              <h1>{isSpectator ? "Watching the table." : isGameEnd ? "Final scores." : isRoundEnd ? "Round in the books." : "The table is yours."}</h1>
               {game.roundIndex === 1 && game.firstTurnCard && (
                 <p className="first-turn-note">
                   First turn: {game.firstTurnName} drew {game.firstTurnCard.rank}{game.firstTurnCard.suit}
@@ -963,22 +1086,20 @@ function App() {
                 </span>
               )}
               <button type="button" className="text-button" onClick={() => setShowRoundScores(true)}>Round scores ({game.scoreHistory?.length ?? 0})</button>
-              <button type="button" className="text-button" onClick={() => setRenaming(true)}>Rename players</button>
-              {!isGameEnd && (!room || room.isHost) && <button type="button" className="text-button" onClick={() => setConfirmEnd(true)}>Finish game</button>}
-              {(!room || room.isHost) && <button type="button" className="text-button" onClick={newGame}>＋ New game</button>}
+              {!isSpectator && <button type="button" className="text-button" onClick={() => setRenaming(true)}>Rename players</button>}
+              {!isSpectator && !isGameEnd && (!room || room.isHost) && <button type="button" className="text-button" onClick={() => setConfirmEnd(true)}>Finish game</button>}
+              {!isSpectator && (!room || room.isHost) && <button type="button" className="text-button" onClick={newGame}>＋ New game</button>}
               {room && <button type="button" className="text-button" onClick={() => setSessionPrompt(true)}>Leave room</button>}
             </div>
           </div>
           <div className="game-layout">
             <aside className="score-card">
               <div className="card-title-row"><h2>Scoreboard</h2><span className="live-pill"><i /> {isGameEnd ? "FINAL" : "LIVE"}</span></div>
-              <div className="score-round">{isGameEnd ? "FINAL SCORES" : game.teams.length ? `TEAM SCORES · ROUND ${roundNumber}` : `ROUND ${roundNumber} · ${game.roundCards} cards each`}</div>
+              <div className="score-round">{isGameEnd ? "FINAL SCORES" : game.teams.length ? `TEAM SCORES · ROUND ${roundNumber}` : `ROUND ${roundNumber} · ${game.roundCards} ${game.roundCards === 1 ? "card" : "cards"} each`}</div>
               <div className="score-legend">
                 <span>{game.teams.length ? "Team" : "Player"}</span>
                 <span title="Current bid">Bid</span>
-                <span title={game.teams.length ? "Sets won in the current game" : "Tricks taken this round"}>
-                  {game.teams.length ? "Sets" : "Tricks"}
-                </span>
+                <span title="Sets won in the current game">Sets</span>
                 <span title="Bags carried forward; pending bags are shown during play">Bags</span>
                 <span title="Completed-round score">Score</span>
                 <span title="Completed score; updates when the round is scored">Live</span>
@@ -990,9 +1111,9 @@ function App() {
                     <span className="score-value bid-value" title="Combined team bid or individual bid">{entry.bid}</span>
                     <span
                       className="score-value"
-                      title={game.teams.length ? "Sets won in the current game" : "Tricks taken this round"}
+                      title="Sets won in the current game"
                     >
-                      {game.teams.length ? entry.setsWon : entry.tricks}
+                      {entry.setsWon}
                     </span>
                     <span className="score-value" title="Bags carried forward; pending bags are shown during play">{entry.bags}</span>
                     <span className="score-total" title="Score from completed rounds">{entry.score}</span>
@@ -1005,6 +1126,12 @@ function App() {
                 : game.teams.length
                 ? "Non-Nil tricks count toward the contract. Regular Nil scores 0; sets won add bags only. Every 5 bags costs 50 points and removes those 5 bags. Live updates after the round is scored."
                 : "Regular Nil scores 0; sets won add bags only. Every 5 bags costs 50 points and removes those 5 bags. Live updates after the round is scored."}</div>
+              <p className="score-footnote">{game.blindNilEnabled
+                ? "Blind Nil variant: a player or team trailing by 200 may bid Nil before seeing the bidder’s hand; success is +200, any set is -200. Teams may have one Blind Nil per round."
+                : "Standard Spades: Blind Nil is disabled."}</p>
+              {game.comebackBidEnabled && <p className="score-footnote">
+                Comeback Bid: players/teams 200+ behind may receive a random bid from 1 through their maximum legal bid minus 2. Success multiplies contract points by 1.5; one use per player/team per round.
+              </p>}
               <RoundScoreHistory game={game} />
             </aside>
             <section className="table-area">
@@ -1019,7 +1146,11 @@ function App() {
                     <span>{game.players.length} players · {game.phase === "bidding"
                       ? `${game.players.filter((player) => player.bid !== null).length} bids placed`
                       : `${game.trick.length} cards played`} · Scroll to see every seat</span>
+                    {room?.spectators?.length > 0 && <span>{room.spectators.length} watching</span>}
                   </div>
+                  <button type="button" className="text-button round-cards-open" onClick={() => setShowRoundCards(true)}>
+                    View all cards ({playedCardCount})
+                  </button>
                   {turnPlayer && <button type="button" className="text-button" onClick={() => {
                     const seats = tableSeatsRef.current;
                     const activeSeat = seats?.querySelector(".player-seat.active");
@@ -1027,7 +1158,7 @@ function App() {
                   }}>Show turn</button>}
                 </div>
               )}
-              <div className={`felt-table${game.players.length > 4 ? " group-table" : ""}`}>
+              <div className={`felt-table${game.players.length > 4 ? " group-table" : ""}${game.players.length === 4 ? " four-player-table" : ""}`}>
                 <div className="table-glow" />
                 <div className="table-center">
                   <span>♠</span>
@@ -1055,11 +1186,11 @@ function App() {
                           {game.teams.length > 0 && <span className={`seat-team team-${player.teamIndex}`}>{game.teams[player.teamIndex]?.name}</span>}
                           <span className="seat-tags" aria-label={`${player.name}: bid ${
                             player.bid === null ? "not set" : player.bid === 0 ? "Nil" : player.bid
-                          }, sets won ${player.tricks}`}>
+                          }, sets won this round ${player.tricks}, sets won this game ${player.setsWon ?? 0}`}>
                             <span className="seat-tag bid-value" title="Current round bid">
                               Bid {player.bid === null ? "—" : player.bid === 0 ? "Nil" : player.bid}
                             </span>
-                            <span className="seat-tag" title="Sets won this round">{player.tricks} won</span>
+                            <span className="seat-tag" title="Sets won this game">{player.setsWon ?? 0} total</span>
                           </span>
                           {game.players.length > 4 && <span className={`seat-status${isTurn ? " current" : ""}`}>
                             {isTurn ? "Turn to " + (game.phase === "bidding" ? "bid" : "play")
@@ -1079,7 +1210,9 @@ function App() {
               <section className="action-panel">
                 {game.phase === "bidding" && (
                   <div className="action-box">
-                    {isMyTurn ? (
+                    {isSpectator ? (
+                      <ActionInfo icon="◉" title="Spectating" detail="You can follow the game, but cannot bid or play cards." />
+                    ) : isMyTurn ? (
                       <>
                         <ActionInfo
                           icon="◉"
@@ -1093,10 +1226,13 @@ function App() {
                           roundCards={game.roundCards}
                           maxBid={maxBid}
                           playerName={activePlayer.name}
+                          blindNilSubject={game.teams.length ? "Your team" : activePlayer.name}
                           canBlindNil={canBlindNil}
+                          canComebackBid={canTakeComebackBid}
                           handRevealed={game.bidReveal}
                           onRevealHand={revealBidHand}
                           onBid={submitBid}
+                          onComebackBid={submitComebackBid}
                         />
                       </>
                     ) : (
@@ -1106,7 +1242,9 @@ function App() {
                 )}
                 {game.phase === "playing" && (
                   <div className="action-box">
-                    {isMyTurn ? (
+                    {isSpectator ? (
+                      <ActionInfo icon="♠" title="Spectating" detail="You can follow the game, but cannot bid or play cards." />
+                    ) : isMyTurn ? (
                       <>
                         <ActionInfo icon="♠" title={`Pass to ${activePlayer.name}`} detail={game.trick.length === 0 ? "Lead any card, including a spade." : `Follow ${game.leadSuit}; play any card if you can't follow.`} />
                         <span className="subtle">Select a card below</span>
@@ -1121,7 +1259,7 @@ function App() {
                 )}
                 {isRoundEnd && (
                   <div className="action-box">
-                    <ActionInfo icon="✓" title="Round complete" detail={`Next round: ${Math.min(game.roundCards + 1, game.maxCards)} cards each.`} />
+                    <ActionInfo icon="✓" title="Round complete" detail={`Next round: ${nextRoundCards} ${nextRoundCards === 1 ? "card" : "cards"} each.`} />
                     {room && !room.isHost
                       ? <span className="subtle">Waiting for the host to continue.</span>
                       : <button type="button" className="primary-button compact-button" onClick={nextRound}>{game.roundCards >= game.maxCards ? "Final scores" : "Next round"}</button>}
@@ -1138,10 +1276,18 @@ function App() {
                   </div>
                 )}
               </section>
+              {game.bidHelpEnabled && (
+                <aside className="bid-help" aria-label="Optional bidding and score tips">
+                  <strong>Optional tips</strong>
+                  <ul>{getBidHelp(game, activeIndex).map((tip, index) => <li key={index}>{tip}</li>)}</ul>
+                </aside>
+              )}
               <div className="hand-section">
-                <div className="hand-heading"><span>{handPlayer.name.toUpperCase()}'S HAND</span><span>{hideHandForBlindChoice ? "HIDDEN FOR BLIND NIL" : (handPlayer.handCount ?? handPlayer.hand.length)} {(handPlayer.handCount ?? handPlayer.hand.length) === 1 ? "CARD" : "CARDS"}</span></div>
-                <div className="hand-cards" tabIndex={0} role="region" aria-label="Your cards, four per row">
-                  {hideHandForBlindChoice
+                <div className="hand-heading"><span>{isSpectator ? "SPECTATOR VIEW" : `${handPlayer.name.toUpperCase()}'S HAND`}</span><span>{isSpectator ? "NO HANDS SHOWN" : hideHandForBlindChoice ? "HIDDEN FOR BLIND NIL" : (handPlayer.handCount ?? handPlayer.hand.length)}{!isSpectator && ` ${(handPlayer.handCount ?? handPlayer.hand.length) === 1 ? "CARD" : "CARDS"}`}</span></div>
+                <div className="hand-cards" tabIndex={0} role="region" aria-label="Your cards, arranged in rows">
+                  {isSpectator
+                    ? <span className="empty-hand">All players’ hands are hidden while you spectate.</span>
+                    : hideHandForBlindChoice
                     ? <span className="empty-hand">Choose blind nil or reveal your cards to bid normally.</span>
                     : handPlayer.hand.length === 0
                     ? <span className="empty-hand">{isRoundEnd || isGameEnd ? "All cards played this round." : room && handPlayer.handCount > 0 ? "Your cards are private to your seat." : "No cards in hand."}</span>
@@ -1165,8 +1311,13 @@ function App() {
               </div>
               <section className="trick-history" aria-labelledby="trick-history-title">
                 <div className="trick-history-heading">
-                  <h2 id="trick-history-title">Set history</h2>
-                  <span>{game.trickHistory?.length ?? 0} this round</span>
+                  <div>
+                    <h2 id="trick-history-title">Set history</h2>
+                    <span>{game.trickHistory?.length ?? 0} completed this round</span>
+                  </div>
+                  {game.players.length <= 4 && <button type="button" className="text-button round-cards-open" onClick={() => setShowRoundCards(true)}>
+                    View all cards ({playedCardCount})
+                  </button>}
                 </div>
                 {game.trickHistory?.length
                   ? <ol className="trick-history-list">
@@ -1199,6 +1350,12 @@ function App() {
       </main>
       {renameDialog}
       {showRoundScores && <RoundScoresDialog game={game} onClose={() => setShowRoundScores(false)} />}
+      {showRoundCards && <RoundCardViewer
+        sets={playedSets}
+        playerCount={game.players.length}
+        deckCount={game.deckCount}
+        onClose={() => setShowRoundCards(false)}
+      />}
       {confirmEnd && (
         <div className="modal-backdrop">
           <section className="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="finish-game-title">
@@ -1282,7 +1439,7 @@ function DrawFirstTurnView({ setup, onHome, onPickCard, onPickRandom, onCancel }
   );
 }
 
-function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomStarter, onCopyLink, onLeave, onSwapTeams, sessionControls }) {
+function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomStarter, onCopyLink, onCopySpectatorLink, onLeave, onSwapTeams, sessionControls }) {
   const playerCount = room.settings?.playerCount ?? room.players?.length ?? 0;
   const players = room.players ?? [];
   const connectedCount = players.filter((player) => player?.connected).length;
@@ -1292,8 +1449,12 @@ function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomS
     connecting: "Connecting to the room…",
     lobby: full
       ? room.isHost
-        ? "Everyone joined. Choose a starter method below to start the game."
-        : "Everyone joined. Waiting for the host to start the game."
+        ? room.rematch
+          ? "Everyone is here. Swap teammates if you like, then choose a starter."
+          : "Everyone joined. Choose a starter method below to start the game."
+        : room.rematch
+          ? "The host can change teams before choosing the starter."
+          : "Everyone joined. Waiting for the host to start the game."
       : `Waiting for players · ${connectedCount} of ${playerCount} joined`,
     drawing: hasDrawn ? "Card drawn. Waiting for the other players…" : "Draw one card to decide who leads.",
     starting: "Starter selected. Dealing the first hand…",
@@ -1307,19 +1468,36 @@ function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomS
       <main>
         <section className="room-lobby-card">
           <p className="eyebrow">ONLINE ROOM · {room.status.toUpperCase()}</p>
-          <h1>{room.isHost ? "Invite your players." : "You’re in the room."}</h1>
+          <h1>{room.spectator
+            ? "You’re watching the table."
+            : room.rematch
+              ? room.isHost ? "Set up your rematch." : "Ready for another game."
+              : room.isHost ? "Invite your players." : "You’re in the room."}</h1>
           {sessionControls}
-          <p className="draw-instructions">{statusText}</p>
+          <p className="draw-instructions">{room.spectator ? "You're spectating · all player hands stay hidden." : statusText}</p>
+          {room.rematch && <p className="team-score-note" role="status">
+            {room.lastRematchExtensionMs
+              ? `Rematch added 1 hour to the reconnect window; it is now ${room.reconnectGraceMs / 3_600_000} hours.`
+              : "Reconnect window is already at the 8-hour maximum."}
+          </p>}
           {room.code && (
             <div className="room-invite">
               <span>ROOM CODE</span>
               <strong>{room.code}</strong>
-              <button type="button" className="text-button" onClick={onCopyLink}>Copy invite link</button>
+              <button type="button" className="text-button" onClick={onCopyLink}>Copy player link</button>
+              <button type="button" className="text-button" onClick={onCopySpectatorLink}>Copy spectator link</button>
             </div>
           )}
           {room.settings?.teamNames?.length > 0 && <p className="team-score-note">{room.isHost && room.status === "lobby"
             ? "Choose your teams by swapping players below. Teams stay equal in size and seats always alternate."
             : "The host chooses teams before starting. Players sit in alternating team order."}</p>}
+          <p className="team-score-note">{room.settings?.blindNilEnabled
+            ? "Blind Nil variant: a player or team trailing by 200 may bid 0 before seeing their hand; success is +200, any set is -200."
+            : "Standard Spades: Blind Nil is disabled."}</p>
+          {room.settings?.comebackBidEnabled && <p className="team-score-note">
+            Comeback Bid: players/teams 200+ behind may use one random bid per round, from 1 through max legal bid minus 2. A successful contract earns 1.5× contract points.
+          </p>}
+          {room.spectators?.length > 0 && <p className="team-score-note">{room.spectators.length} spectator{room.spectators.length === 1 ? "" : "s"} watching: {room.spectators.map(spectator => spectator.name).join(", ")}</p>}
           <div className={`room-player-list${playerCount > 4 ? " large-lobby" : ""}`} aria-label="Room seats" tabIndex={playerCount > 4 ? 0 : undefined}>
             {Array.from({ length: playerCount }, (_, index) => {
               const player = players[index];
@@ -1351,7 +1529,7 @@ function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomS
               <button type="button" className="primary-button" disabled={!full} onClick={onStartDraw}>Draw to choose first player <span>♠</span></button>
             </div>
           )}
-          {room.status === "drawing" && !hasDrawn && (
+          {!room.spectator && room.status === "drawing" && !hasDrawn && (
             <div className="room-actions">
               <button type="button" className="primary-button" onClick={onDrawCard}>Draw your card <span>♠</span></button>
             </div>
@@ -1380,30 +1558,40 @@ function ActionInfo({ icon, title, detail }) {
   );
 }
 
-function BidControl({ roundCards, maxBid = roundCards, playerName, onBid, canBlindNil, handRevealed, onRevealHand }) {
+function BidControl({ roundCards, maxBid = roundCards, playerName, blindNilSubject, onBid, onComebackBid, canBlindNil, canComebackBid, handRevealed, onRevealHand }) {
   const [bid, setBid] = useState(0);
   if (canBlindNil && !handRevealed) {
     return (
       <div className="blind-nil-choice">
-        <p>Your team is at least 200 points behind. Choose Blind Nil before viewing your hand.</p>
+        <p>{blindNilSubject} is at least 200 points behind. Choose Blind Nil before viewing your hand, or reveal your hand to bid normally.</p>
         <button type="button" className="primary-button compact-button" onClick={() => onBid(0, true)}>Bid Blind Nil</button>
         <button type="button" className="text-button" onClick={onRevealHand}>View hand and bid normally</button>
       </div>
     );
   }
   return (
-    <div className="action-actions">
-      <select
-        className="bid-select"
-        aria-label={`${playerName}'s bid`}
-        value={bid}
-        onChange={(event) => setBid(Number(event.target.value))}
-      >
-        {Array.from({ length: maxBid + 1 }, (_, value) => (
-          <option value={value} key={value}>{value === 0 ? "0 · Nil" : `${value} ${value === 1 ? "trick" : "tricks"}`}</option>
-        ))}
-      </select>
-      <button type="button" className="primary-button compact-button" onClick={() => onBid(bid)}>Lock bid</button>
+    <div className="bid-controls">
+      <div className="action-actions">
+        <select
+          className="bid-select"
+          aria-label={`${playerName}'s bid`}
+          value={bid}
+          onChange={(event) => setBid(Number(event.target.value))}
+        >
+          {Array.from({ length: maxBid + 1 }, (_, value) => (
+            <option value={value} key={value}>{value === 0 ? "0 · Nil" : `${value} ${value === 1 ? "trick" : "tricks"}`}</option>
+          ))}
+        </select>
+        <button type="button" className="primary-button compact-button" onClick={() => onBid(bid)}>Lock bid</button>
+      </div>
+      {canComebackBid && (
+        <div className="comeback-bid-action">
+          <button type="button" className="text-button" onClick={onComebackBid}>
+            Draw random comeback bid (1–{maxBid - 2})
+          </button>
+          <span>Success: 1.5× contract points.</span>
+        </div>
+      )}
     </div>
   );
 }

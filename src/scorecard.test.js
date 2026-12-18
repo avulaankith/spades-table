@@ -33,9 +33,20 @@ test("final scorecards handle negative-score ties and do not expose cards", () =
   const finished = { ...game(), phase: "gameEnd", endedEarly: true };
   assert.equal(scorecardData(finished).winners.length, 2);
   assert.match(scorecardText(finished), /completed rounds only/);
-  assert.match(scorecardText(finished), /\+20 → -10/);
+  assert.match(scorecardText(finished), /score -30 → -10 \(\+20 points\)/);
   assert.ok(!scorecardText(finished).includes("PRIVATE-CARD"));
   assert.ok(!scorecardSvg(finished).includes("PRIVATE-CARD"));
+  assert.match(scorecardSvg(finished), /SHARED VICTORY/);
+});
+
+test("shareable scorecards show each round's bid, sets, bags, and score change", () => {
+  const finished = game();
+  const svg = scorecardSvg(finished);
+  assert.match(svg, /FINAL STANDINGS/);
+  assert.match(svg, /ROUND BY ROUND/);
+  assert.match(svg, /\+2 \/ 0 \/ 2/);
+  assert.match(svg, /\+20 pts · -30 → -10/);
+  assert.match(scorecardText(finished), /bid 2, 4 sets won, bags \+2 added · 2 left; score -30 → -10 \(\+20 points\)/);
 });
 
 test("SVG exports escape names while preserving score values", () => {

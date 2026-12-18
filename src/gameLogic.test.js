@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   canPlay,
+  canComebackBid,
   completeRound,
   computerAction,
   createTrickHistoryEntry,
+  getRoundPlayedSets,
   getScoreEntries,
+  getBidHelp,
   getMaxBidForPlayer,
+  getRandomComebackBid,
   scoreIndividualRound,
   scoreTeamRound,
   winningPlayer
@@ -36,7 +40,8 @@ test("round history captures score changes and bags once per completed round", (
   };
   const first = completeRound(game);
   assert.deepEqual(first.scoreHistory, [{ roundNumber: 1, cards: 4, entries: [{
-    name: "A", previousScore: -30, points: 20, score: -10, bagsAdded: 2, bagsRemoved: 0, bags: 2
+    name: "A", previousScore: -30, points: 20, score: -10, bid: 2, tricks: 4, blindNil: false,
+    bagsAdded: 2, bagsRemoved: 0, bags: 2
   }] }]);
   assert.equal(completeRound(first), first);
   assert.equal(game.scoreHistory, undefined);
@@ -45,7 +50,8 @@ test("round history captures score changes and bags once per completed round", (
   assert.equal(next.scoreHistory.length, 2);
   assert.deepEqual(next.scoreHistory[0], first.scoreHistory[0]);
   assert.deepEqual(next.scoreHistory[1].entries[0], {
-    name: "A", previousScore: -10, points: -30, score: -40, bagsAdded: 3, bagsRemoved: 5, bags: 0
+    name: "A", previousScore: -10, points: -30, score: -40, bid: 2, tricks: 5, blindNil: false,
+    bagsAdded: 3, bagsRemoved: 5, bags: 0
   });
 });
 
@@ -57,8 +63,31 @@ test("team round history records shared totals and survives serialization", () =
       { name: "B", teamIndex: 0, bid: 0, tricks: 0 }]
   });
   assert.deepEqual(JSON.parse(JSON.stringify(result)).scoreHistory[0].entries, [{
-    name: "Team", previousScore: 10, points: -40, score: -30, bagsAdded: 1, bagsRemoved: 5, bags: 0
+    name: "Team", previousScore: 10, points: -40, score: -30, bid: 1, tricks: 2, blindNil: false,
+    bagsAdded: 1, bagsRemoved: 5, bags: 0
   }]);
+});
+
+test("round history records Blind Nil bids and team totals", () => {
+  const individual = completeRound({
+    phase: "trickComplete", roundIndex: 1, roundCards: 2, teams: [],
+    players: [{ name: "Nil", score: 0, bags: 0, bid: 0, blindNil: true, tricks: 0 }]
+  });
+  assert.equal(individual.scoreHistory[0].entries[0].bid, 0);
+  assert.equal(individual.scoreHistory[0].entries[0].blindNil, true);
+
+  const team = completeRound({
+    phase: "trickComplete", roundIndex: 1, roundCards: 2,
+    teams: [{ name: "Team", score: 0, bags: 0 }],
+    players: [
+      { name: "A", teamIndex: 0, bid: 2, tricks: 1 },
+      { name: "B", teamIndex: 0, bid: 0, blindNil: true, tricks: 0 }
+    ]
+  });
+  assert.deepEqual(
+    (({ bid, tricks, blindNil }) => ({ bid, tricks, blindNil }))(team.scoreHistory[0].entries[0]),
+    { bid: 2, tricks: 1, blindNil: true }
+  );
 });
 
 test("individual bags carry forward without adding points to negative or positive scores", () => {
@@ -189,6 +218,57 @@ test("blind nil is worth plus or minus 200 points", () => {
   assert.equal(failed.teams[0].bags, 1);
 });
 
+test("comeback bids require a 200-point lead gap and draw only from 1 to max bid minus 2", () => {
+  const game = {
+    phase: "bidding",
+    roundCards: 6,
+    comebackBidEnabled: true,
+    teams: [],
+    players: [
+      { score: 200, teamIndex: null, bid: null },
+      { score: 0, teamIndex: null, bid: null }
+    ]
+  };
+  assert.equal(canComebackBid(game, 1), true);
+  assert.equal(getRandomComebackBid(game, 1, () => 0), 1);
+  assert.equal(getRandomComebackBid(game, 1, () => 0.999999), 4);
+  assert.equal(canComebackBid({ ...game, players: [{ score: 199 }, { score: 0 }] }, 1), false);
+  assert.equal(canComebackBid({ ...game, roundCards: 2 }, 1), false);
+
+  const teamGame = {
+    ...game,
+    teams: [{ score: 200 }, { score: 0 }],
+    players: [
+      { teamIndex: 0, bid: null },
+      { teamIndex: 1, bid: null },
+      { teamIndex: 1, bid: null, comebackBid: true }
+    ]
+  };
+  assert.equal(canComebackBid(teamGame, 1), false);
+});
+
+test("a successful comeback bid multiplies contract points, but failure keeps the normal penalty", () => {
+  const success = scoreIndividualRound([
+    { name: "Player", score: 0, bags: 0, bid: 2, tricks: 2, comebackBid: true }
+  ])[0];
+  const failure = scoreIndividualRound([
+    { name: "Player", score: 0, bags: 0, bid: 2, tricks: 1, comebackBid: true }
+  ])[0];
+  assert.equal(success.roundPoints, 30);
+  assert.equal(failure.roundPoints, -20);
+
+  const teamSuccess = scoreTeamRound([
+    { teamIndex: 0, bid: 1, tricks: 1, comebackBid: true },
+    { teamIndex: 0, bid: 1, tricks: 1 }
+  ], [{ name: "Team", score: 0, bags: 0 }]);
+  const teamFailure = scoreTeamRound([
+    { teamIndex: 0, bid: 1, tricks: 1, comebackBid: true },
+    { teamIndex: 0, bid: 1, tricks: 0 }
+  ], [{ name: "Team", score: 0, bags: 0 }]);
+  assert.equal(teamSuccess.teams[0].score, 30);
+  assert.equal(teamFailure.teams[0].score, -20);
+});
+
 test("live individual score stays at the completed score until the round ends", () => {
   const [entry] = getScoreEntries({
     phase: "playing",
@@ -255,6 +335,54 @@ test("team set wins stay cumulative when set history contains only the current r
   assert.equal(entries[1].setsWon, 2);
 });
 
+test("individual scoreboard shows cumulative sets won separately from round tricks", () => {
+  const [entry] = getScoreEntries({
+    phase: "playing", turn: 0, teams: [],
+    players: [{ name: "Player", score: 0, bags: 0, bid: 1, tricks: 2, setsWon: 7 }]
+  });
+  assert.equal(entry.setsWon, 7);
+  assert.equal(entry.tricks, 2);
+});
+
+test("optional bid tips explain score targets and how to set a team contract", () => {
+  const game = {
+    bidHelpEnabled: true,
+    phase: "bidding",
+    roundCards: 5,
+    teams: [{ name: "Red", score: 100 }, { name: "Blue", score: 120 }],
+    players: [
+      { name: "A", teamIndex: 0, bid: 1, tricks: 0 },
+      { name: "B", teamIndex: 1, bid: 1, tricks: 0 },
+      { name: "C", teamIndex: 0, bid: null, tricks: 0 },
+      { name: "D", teamIndex: 1, bid: 2, tricks: 0 }
+    ]
+  };
+  const biddingTips = getBidHelp(game, 2);
+  assert.match(biddingTips[0], /made bid of 1 more set to tie, or 2 to lead/);
+
+  const playingTips = getBidHelp({
+    ...game,
+    phase: "playing",
+    players: game.players.map((player, index) => ({ ...player, bid: [1, 1, 1, 2][index], tricks: index === 1 ? 1 : 0 }))
+  }, 2);
+  assert.ok(playingTips.some(tip => tip.includes("Set Blue by holding them below 3 sets")));
+  assert.deepEqual(getBidHelp({ ...game, bidHelpEnabled: false }, 2), []);
+});
+
+test("optional individual bid tips compare the player with the leader", () => {
+  const tips = getBidHelp({
+    bidHelpEnabled: true,
+    phase: "bidding",
+    roundCards: 4,
+    teams: [],
+    players: [
+      { name: "Behind", score: 10, bid: null, tricks: 0 },
+      { name: "Leader", score: 30, bid: null, tricks: 0 }
+    ]
+  }, 0);
+  assert.match(tips[0], /Behind needs a made bid of 2 more sets to tie, or 3 to lead/);
+});
+
 test("the later player wins a clash between identical cards from multiple sets", () => {
   const winner = winningPlayer([
     { playerIndex: 2, card: { suit: "♠", value: 9, deck: 0 } },
@@ -280,6 +408,30 @@ test("set history keeps the full card sequence and records the winner", () => {
     "Riley:A♥",
     "Casey:2♠"
   ]);
+});
+
+test("played-card viewer includes completed and in-progress sets without duplicating a completed trick", () => {
+  const game = {
+    roundIndex: 2,
+    trickNumber: 2,
+    players: [{ name: "Riley" }, { name: "Casey" }],
+    trickHistory: [
+      { roundNumber: 1, setNumber: 9, cards: [] },
+      { roundNumber: 2, setNumber: 1, cards: [{ playerIndex: 0, playerName: "Riley", card: { rank: "A", suit: "♠" } }] }
+    ],
+    trick: [{ playerIndex: 1, card: { rank: "K", suit: "♥" } }]
+  };
+  const sets = getRoundPlayedSets(game);
+  assert.deepEqual(sets.map(set => [set.setNumber, set.inProgress]), [[1, false], [2, true]]);
+  assert.equal(sets[1].cards[0].playerName, "Casey");
+
+  const completed = getRoundPlayedSets({
+    ...game,
+    trickHistory: [...game.trickHistory, { roundNumber: 2, setNumber: 2, cards: game.trick }],
+    trickNumber: 2
+  });
+  assert.equal(completed.length, 2);
+  assert.equal(completed[1].inProgress, false);
 });
 
 test("team bids share a cap equal to the cards dealt while Nil leaves the cap untouched", () => {

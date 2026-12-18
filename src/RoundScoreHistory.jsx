@@ -4,24 +4,44 @@ import { createPortal } from "react-dom";
 export default function RoundScoreHistory({ game }) {
   const titleId = useId();
   const rounds = game.scoreHistory ?? [];
-  const entries = game.teams.length ? game.teams : game.players;
   return (
     <section className="round-scores" aria-labelledby={titleId}>
       <h2 id={titleId}>Round scores</h2>
-      <p>{rounds.length} completed {rounds.length === 1 ? "round" : "rounds"}. Each cell shows the round’s points and the score before → after. Penalties are included.</p>
+      <p>{rounds.length} completed {rounds.length === 1 ? "round" : "rounds"}. Each row shows the bid, sets won, bags, score change, and score before → after. Penalties are included.</p>
       {rounds.length ? <>
-        <p className="round-history-hint">Scroll sideways to see every {game.teams.length ? "team" : "player"}.</p>
-        <div className="round-history-scroll" tabIndex={0} role="region" aria-label="Scores for all completed rounds">
+        <p className="round-history-hint">Scroll sideways to see all round details.</p>
+        <div className="round-history-scroll" tabIndex={0} role="region" aria-label="Round-by-round bids, sets, bags, and score changes">
           <table className="round-history-table">
-            <thead><tr><th scope="col">Round</th>{entries.map((entry, index) => <th key={index} scope="col">{entry.name}</th>)}</tr></thead>
-            <tbody>{rounds.map(round => <tr key={round.roundNumber}>
-              <th scope="row">Round {round.roundNumber}<small>{round.cards} cards</small></th>
-              {round.entries.map((entry, index) => <td key={index}>
-                <strong className={entry.points < 0 ? "round-loss" : "round-gain"}>{entry.points > 0 ? "+" : ""}{entry.points}</strong>
-                <span>{entry.previousScore ?? entry.score - entry.points} → {entry.score}</span>
-                <small>{entry.bags % 5} bags left{entry.bagsRemoved ? ` · ${entry.bagsRemoved} used for penalty` : ""}</small>
-              </td>)}
-            </tr>)}</tbody>
+            <thead><tr>
+              <th scope="col">Round</th>
+              <th scope="col">{game.teams.length ? "Team" : "Player"}</th>
+              <th scope="col">Bid</th>
+              <th scope="col">Sets won</th>
+              <th scope="col">Bags</th>
+              <th scope="col">Score change</th>
+            </tr></thead>
+            <tbody>{rounds.flatMap(round => round.entries.map((entry, index) => (
+              <tr key={`${round.roundNumber}-${index}`}>
+                <td>Round {round.roundNumber}<small>{round.cards} {round.cards === 1 ? "card" : "cards"}</small></td>
+                <th scope="row">{entry.name}</th>
+                <td>
+                  {entry.bid == null ? "—" : entry.bid === 0 ? entry.blindNil ? "Blind Nil" : "Nil" : entry.bid}
+                  {entry.blindNil && entry.bid > 0 && <small>+ Blind Nil</small>}
+                </td>
+                <td>{entry.tricks ?? "—"}</td>
+                <td>
+                  {entry.bagsAdded == null ? "—" : `+${entry.bagsAdded} added`}
+                  <small>
+                    {entry.bagsRemoved ? `${entry.bagsRemoved} penalized · ` : ""}
+                    {entry.bags == null ? "remainder unavailable" : `${entry.bags} left`}
+                  </small>
+                </td>
+                <td>
+                  <strong className={entry.points < 0 ? "round-loss" : "round-gain"}>{entry.points > 0 ? "+" : ""}{entry.points}</strong>
+                  <small>{entry.previousScore ?? entry.score - entry.points} → {entry.score}</small>
+                </td>
+              </tr>
+            )))}</tbody>
           </table>
         </div>
       </> : <p>Scores will appear after the first completed round.</p>}

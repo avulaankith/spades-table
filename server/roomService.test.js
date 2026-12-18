@@ -23,7 +23,7 @@ function createTwoPlayerRoom(service, host, guest) {
   return code;
 }
 
-test("rooms accept two, three, four and larger even player counts up to fourteen", () => {
+test("rooms accept two, three, four and larger even player counts up to sixteen", () => {
   for (let playerCount = 0; playerCount <= 16; playerCount += 1) {
     const service = createRoomService();
     const host = createSocket();
@@ -32,7 +32,7 @@ test("rooms accept two, three, four and larger even player counts up to fourteen
       hostName: "Host",
       settings: { playerCount, deckCount: 1, startingCards: 3, teamNames: [] }
     });
-    const valid = [2, 3, 4, 6, 8, 10, 12, 14].includes(playerCount);
+    const valid = [2, 3, 4, 6, 8, 10, 12, 14, 16].includes(playerCount);
     assert.equal(host.messages.at(-1).type, valid ? "roomState" : "error", `Player count: ${playerCount}`);
   }
 });
@@ -137,7 +137,7 @@ test("blind nil actions require the bidder's team to trail by 200 points", () =>
   service.handleMessage(host, {
     type: "createRoom",
     hostName: "Host",
-    settings: { playerCount: 2, deckCount: 1, startingCards: 3, teamNames: ["A", "B"] }
+    settings: { playerCount: 2, deckCount: 1, startingCards: 3, teamNames: ["A", "B"], blindNilEnabled: true }
   });
   const code = host.messages.at(-1).room.code;
   service.handleMessage(guest, { type: "joinRoom", code, name: "Guest" });
@@ -145,6 +145,7 @@ test("blind nil actions require the bidder's team to trail by 200 points", () =>
     phase: "bidding",
     bidIndex: 1,
     roundCards: 3,
+    blindNilEnabled: true,
     teams: [{ score: 0 }, { score: 0 }],
     players: [{ teamIndex: 0, hand: [] }, { teamIndex: 1, hand: [] }]
   };
@@ -161,6 +162,151 @@ test("blind nil actions require the bidder's team to trail by 200 points", () =>
     action: { type: "bid", bid: 0, blindNil: true }
   });
   assert.equal(host.messages.at(-1).type, "playerAction");
+});
+
+test("blind nil actions are rejected in standard Spades mode", () => {
+  const service = createRoomService();
+  const host = createSocket();
+  const guest = createSocket();
+  createTwoPlayerRoom(service, host, guest);
+  service.handleMessage(host, {
+    type: "sync",
+    game: {
+      phase: "bidding", bidIndex: 1, roundCards: 3,
+      teams: [{ score: 200 }, { score: 0 }],
+      players: [{ teamIndex: 0, hand: [] }, { teamIndex: 1, hand: [] }]
+    }
+  });
+  service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 0, blindNil: true } });
+  assert.equal(guest.messages.at(-1).type, "error");
+  assert.match(guest.messages.at(-1).message, /disabled/);
+});
+
+test("the Blind Nil variant also permits an individual trailing by 200 points", () => {
+  const service = createRoomService();
+  const host = createSocket();
+  const guest = createSocket();
+  service.handleMessage(host, {
+    type: "createRoom", hostName: "Host",
+    settings: { playerCount: 2, deckCount: 1, startingCards: 3, teamNames: [], blindNilEnabled: true }
+  });
+  const code = host.messages.at(-1).room.code;
+  service.handleMessage(guest, { type: "joinRoom", code, name: "Guest" });
+  service.handleMessage(host, {
+    type: "sync",
+    game: {
+      phase: "bidding", bidIndex: 1, roundCards: 3, blindNilEnabled: true, teams: [],
+      players: [
+        { score: 200, teamIndex: null, hand: [] },
+        { score: 0, teamIndex: null, hand: [] }
+      ]
+    }
+  });
+  service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 0, blindNil: true } });
+  assert.equal(host.messages.at(-1).type, "playerAction");
+});
+
+test("the server draws a valid random comeback bid for an eligible player", () => {
+  const service = createRoomService();
+  const host = createSocket();
+  const guest = createSocket();
+  service.handleMessage(host, {
+    type: "createRoom", hostName: "Host",
+    settings: { playerCount: 2, deckCount: 1, startingCards: 3, teamNames: [], comebackBidEnabled: true }
+  });
+  const code = host.messages.at(-1).room.code;
+  service.handleMessage(guest, { type: "joinRoom", code, name: "Guest" });
+  service.handleMessage(host, {
+    type: "sync",
+    game: {
+      phase: "bidding", bidIndex: 1, roundCards: 6, comebackBidEnabled: true, teams: [],
+      players: [
+        { score: 200, teamIndex: null, bid: null, hand: [] },
+        { score: 0, teamIndex: null, bid: null, hand: [] }
+      ]
+    }
+  });
+
+  service.handleMessage(guest, { type: "requestComebackBid" });
+  const response = host.messages.at(-1);
+  assert.equal(response.type, "playerAction");
+  assert.equal(response.playerIndex, 1);
+  assert.equal(response.action.type, "bid");
+  assert.equal(response.action.comebackBid, true);
+  assert.ok(response.action.bid >= 1 && response.action.bid <= 4);
+});
+
+test("the server rejects comeback bids when disabled or not eligible", () => {
+  const service = createRoomService();
+  const host = createSocket();
+  const guest = createSocket();
+  service.handleMessage(host, {
+    type: "createRoom", hostName: "Host",
+    settings: { playerCount: 2, deckCount: 1, startingCards: 3, teamNames: [], comebackBidEnabled: true }
+  });
+  const code = host.messages.at(-1).room.code;
+  service.handleMessage(guest, { type: "joinRoom", code, name: "Guest" });
+  service.handleMessage(host, {
+    type: "sync",
+    game: {
+      phase: "bidding", bidIndex: 1, roundCards: 6, comebackBidEnabled: false, teams: [],
+      players: [
+        { score: 200, teamIndex: null, bid: null, hand: [] },
+        { score: 0, teamIndex: null, bid: null, hand: [] }
+      ]
+    }
+  });
+  service.handleMessage(guest, { type: "requestComebackBid" });
+  assert.equal(guest.messages.at(-1).type, "error");
+  assert.match(guest.messages.at(-1).message, /disabled/);
+
+  service.handleMessage(host, {
+    type: "sync",
+    game: {
+      phase: "bidding", bidIndex: 1, roundCards: 6, comebackBidEnabled: true, teams: [],
+      players: [
+        { score: 199, teamIndex: null, bid: null, hand: [] },
+        { score: 0, teamIndex: null, bid: null, hand: [] }
+      ]
+    }
+  });
+  service.handleMessage(guest, { type: "requestComebackBid" });
+  assert.equal(guest.messages.at(-1).type, "error");
+  assert.match(guest.messages.at(-1).message, /200-point deficit/);
+});
+
+test("spectators can join started games and receive no private hands or game actions", () => {
+  const service = createRoomService();
+  const host = createSocket();
+  const guest = createSocket();
+  const spectator = createSocket();
+  createTwoPlayerRoom(service, host, guest);
+  const code = host.messages.at(-1).room.code;
+  service.handleMessage(host, {
+    type: "sync",
+    game: {
+      phase: "playing", turn: 1,
+      players: [
+        { name: "Host", hand: [{ id: "host-secret" }] },
+        { name: "Guest", hand: [{ id: "guest-secret" }] }
+      ]
+    }
+  });
+
+  service.handleMessage(spectator, { type: "joinRoom", code, name: "Watcher", spectator: true });
+  const state = spectator.messages.at(-1);
+  assert.equal(state.type, "roomState");
+  assert.equal(state.spectator, true);
+  assert.equal(state.seatIndex, null);
+  assert.equal(state.game.players[0].handCount, 1);
+  assert.deepEqual(state.game.players.map(player => player.hand), [[], []]);
+  assert.equal(state.room.players.length, 2);
+  assert.deepEqual(state.room.spectators, [{ name: "Watcher", connected: true }]);
+
+  service.handleMessage(spectator, { type: "action", action: { type: "playCard", cardId: "host-secret" } });
+  assert.equal(spectator.messages.at(-1).type, "error");
+  service.disconnect(spectator);
+  assert.deepEqual(host.messages.at(-1).room.spectators, []);
 });
 
 test("online team bids cannot exceed the number of cards dealt per player", () => {
@@ -231,6 +377,7 @@ test("resuming replaces a stale socket without allowing its close event to delet
   const resumeToken = host.messages.at(-1).resumeToken;
   const replacement = createSocket();
   service.handleMessage(replacement, { type: "resumeRoom", code, resumeToken });
+  assert.equal(host.messages.at(-1).type, "sessionReplaced");
   service.disconnect(host);
   service.handleMessage(replacement, { type: "randomStarter" });
   assert.equal(guest.messages.at(-1).type, "starterSelected");
@@ -621,4 +768,81 @@ test("individual rooms do not allow team swaps", () => {
   createTwoPlayerRoom(service, host, createSocket());
   service.handleMessage(host, { type: "swapTeams", firstIndex: 0, secondIndex: 1 });
   assert.equal(host.messages.at(-1).type, "error");
+});
+
+test("the host can reopen a finished team room, reshuffle teams, and start a rematch", () => {
+  const service = createRoomService();
+  const host = createSocket();
+  const guests = [createSocket(), createSocket(), createSocket()];
+  service.handleMessage(host, {
+    type: "createRoom", hostName: "Host",
+    settings: { playerCount: 4, deckCount: 1, startingCards: 3, teamNames: ["Red", "Blue"] }
+  });
+  const code = host.messages.at(-1).room.code;
+  guests.forEach((guest, index) => service.handleMessage(guest, { type: "joinRoom", code, name: `Guest ${index + 1}` }));
+  service.handleMessage(host, { type: "sync", game: {
+    phase: "gameEnd",
+    players: ["Host", "Guest 1", "Guest 2", "Guest 3"].map(name => ({ name, hand: [] }))
+  } });
+  service.handleMessage(guests[0], { type: "rematch" });
+  assert.equal(guests[0].messages.at(-1).type, "error");
+
+  service.handleMessage(host, { type: "rematch" });
+  const lobby = host.messages.at(-1);
+  assert.equal(lobby.type, "roomState");
+  assert.equal(lobby.room.status, "lobby");
+  assert.equal(lobby.room.rematch, true);
+  assert.equal(lobby.game, null);
+  assert.equal(lobby.room.code, code);
+  assert.equal(lobby.room.reconnectGraceMs, 3 * 60 * 60_000);
+  assert.equal(lobby.room.lastRematchExtensionMs, 60 * 60_000);
+
+  service.handleMessage(host, { type: "swapTeams", firstIndex: 0, secondIndex: 1 });
+  const swapped = host.messages.at(-1);
+  assert.equal(swapped.isHost, true);
+  assert.equal(swapped.seatIndex, 1);
+  assert.deepEqual(swapped.room.players.slice(0, 2).map(player => player.name), ["Guest 1", "Host"]);
+  service.handleMessage(host, { type: "randomStarter" });
+  assert.equal(host.messages.at(-1).type, "starterSelected");
+});
+
+test("a rematch adds an hour to an absent player's reservation and respects the session maximum", () => {
+  const service = createRoomService();
+  const host = createSocket();
+  const guest = createSocket();
+  const code = createTwoPlayerRoom(service, host, guest);
+  const resumeToken = guest.messages.at(-1).resumeToken;
+  service.handleMessage(host, { type: "sync", game: {
+    phase: "gameEnd",
+    players: [{ name: "Host", hand: [] }, { name: "Guest", hand: [] }]
+  } });
+  service.disconnect(guest);
+  const originalExpiry = host.messages.at(-1).room.players[1].expiresAt;
+
+  service.handleMessage(host, { type: "rematch" });
+  const rematchState = host.messages.at(-1);
+  assert.equal(rematchState.room.reconnectGraceMs, 3 * 60 * 60_000);
+  assert.equal(rematchState.room.players[1].expiresAt, originalExpiry + 60 * 60_000);
+  assert.equal(rematchState.room.players[1].name, "Guest");
+  service.handleMessage(host, { type: "extendSession", hours: 3 });
+  assert.equal(host.messages.at(-1).room.reconnectGraceMs, 3 * 60 * 60_000);
+  service.handleMessage(host, { type: "extendSession", hours: 2 });
+  assert.equal(host.messages.at(-1).type, "error");
+
+  const resumedGuest = createSocket();
+  service.handleMessage(resumedGuest, { type: "resumeRoom", code, resumeToken });
+  assert.equal(resumedGuest.messages.at(-1).room.status, "lobby");
+  assert.equal(resumedGuest.messages.at(-1).seatIndex, 1);
+
+  const cappedService = createRoomService({ reconnectGraceMs: 8 * 60 * 60_000 });
+  const cappedHost = createSocket();
+  const cappedGuest = createSocket();
+  createTwoPlayerRoom(cappedService, cappedHost, cappedGuest);
+  cappedService.handleMessage(cappedHost, { type: "sync", game: {
+    phase: "gameEnd",
+    players: [{ name: "Host", hand: [] }, { name: "Guest", hand: [] }]
+  } });
+  cappedService.handleMessage(cappedHost, { type: "rematch" });
+  assert.equal(cappedHost.messages.at(-1).room.reconnectGraceMs, 8 * 60 * 60_000);
+  assert.equal(cappedHost.messages.at(-1).room.lastRematchExtensionMs, 0);
 });
