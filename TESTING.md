@@ -69,3 +69,5 @@ Interactive UI testing of the latest changes has not been completed. React event
 - Full 16-player individual and team rounds independently verify out-of-turn bid/play rejection, exactly 48 plays in a three-card round, clockwise turns, the trick winner leading next, blind contract multipliers, carried bags, 50-point bag penalties, round history, and player/team win totals.
 
 - Four- and six-player team games require every individual bid, sum contributions, preserve independent blind decisions, and score mixed normal/blind contributions with shared bag penalties. Eight-player team games retain one contract per team. Online forwarding accepts a teammate’s contribution after another member has bid.
+
+- Restored the 2:15–2:19 AM table reference with owner-adjacent cards, four perimeter seats, and two columns for larger groups. Visually inspected the 16-player table using Chrome at 375×812 and 768×812 responsive viewports; both columns fit without horizontal table scrolling. Large-table scrolling follows the active seat without scrolling the page.

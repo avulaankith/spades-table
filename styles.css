@@ -756,35 +756,55 @@ dialog.rename-dialog::backdrop { background: rgba(5, 10, 8, .76); }
   .round-history-dialog-actions h1 { font-size: 1.125rem; }
 }
 
-.table-and-cards { display: flex; flex-direction: column; gap: 18px; }
-.seating-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: .8125rem; }
-.seating-toolbar button { min-height: 44px; }
-.seating-scroll-note { color: var(--muted); font-size: .75rem; margin: 4px 0 10px; }
-.table-seat-viewport { overflow: auto; max-height: 650px; border-radius: 12px; padding: 4px; scrollbar-width: thin; }
-.restored-felt-table { position: relative; width: max(100%, var(--table-width)); height: var(--table-height); border: 1px solid #607c64; border-radius: 46% / 38%; background: radial-gradient(ellipse at center, #294a3a 0%, #1d3b2e 57%, #192d25 100%); box-shadow: inset 0 0 0 9px #0c18133b, inset 0 0 40px #04110c80; }
-.restored-felt-table::before { content: ''; position: absolute; inset: 14px; border: 1px solid #b9d2b22b; border-radius: inherit; pointer-events: none; }
-.table-seat-box { position: absolute; transform: translate(-50%,-50%); width: 104px; height: 100px; padding: 6px 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: #152b21; border: 1px solid #779077; border-radius: 6px; color: #dfeada; text-align: center; font-size: .75rem; }
-.table-seat-box.active { border: 2px solid #c4e79d; box-shadow: 0 0 0 3px #b6d59c25; background: #304a31; z-index: 2; }
-.table-seat-box.high-card { border-color: #e9c978; }
-.table-seat-box > span, .table-seat-box small { font-size: .6875rem; line-height: 1.2; }
-.table-seat-name, .table-seat-team { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.table-seat-high { color: #ffe09b; font-weight: 700; }
-/* Cards sit directly on the felt, inside the clockwise perimeter seats. */
-.tabletop-trick { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc(100% - 260px); max-width: 440px; text-align: center; }
-.tabletop-trick > header { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; color: #e0ead8; font-size: .875rem; }
-.tabletop-trick > header > span { font-size: .6875rem; color: #b0c6b5; }
-.tabletop-trick ol { display: grid; grid-template-columns: repeat(var(--trick-columns), minmax(0, 1fr)); gap: 12px 8px; margin: 0; padding: 0; list-style: none; }
-.tabletop-trick li { position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; }
-.tabletop-owner, .tabletop-trick li > small { width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .625rem; line-height: 1.3; }
-.tabletop-owner { color: #e1e8dc; }
-.tabletop-trick .tile-played-card { width: 48px; height: 66px; box-shadow: 2px 4px 5px #0005; transform: rotate(-3deg); }
-.tabletop-trick li:nth-child(even) .tile-played-card { transform: rotate(3deg); }
-.tabletop-trick .tile-played-card strong, .tabletop-trick .tile-played-card > span { font-size: 1.375rem; }
-.tabletop-high-card .tile-played-card { outline: 2px solid #e9c978; outline-offset: 3px; }
-.tabletop-trick .tile-high-label { position: absolute; top: 100%; margin-top: 2px; color: #ffe09b; font-size: .5625rem; }
-.tabletop-empty { color: #b0c6b5; font-size: .75rem; }
-.tabletop-empty > span { font: 3rem Georgia, serif; opacity: .35; }
-.tabletop-empty p { margin: 8px 0; }
+/* Early-morning table: cards stay beside their owners on the felt. */
+.simple-felt-table { position: relative; height: 480px; width: 100%; min-width: 0; border: 1px solid #4e6755; border-radius: 46% / 38%; background: radial-gradient(ellipse at center, #294a3a, #192d25); box-shadow: inset 0 0 0 8px #0c18133b; }
+.simple-table-seats { position: absolute; inset: 0; }
+.simple-table-center { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; color: #aac0ab; }
+.simple-table-center > span { font-size: 1.5rem; opacity: .5; }
+.simple-table-center small { font-size: .625rem; }
+.simple-player-seat { position: absolute; transform: translate(-50%, -50%); width: 92px; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.simple-seat-details { width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.simple-seat-name { width: 100%; padding: 4px; border: 1px solid #91aa783b; border-radius: 4px; background: #12271ee0; color: #e0ead8; font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.simple-player-seat.active .simple-seat-name { color: #d4efb1; border-color: #b6d59c; }
+.simple-seat-team { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .625rem; }
+.simple-seat-bid { font-size: .8125rem; }
+.simple-seat-bid small, .simple-seat-wins, .simple-seat-status { font-size: .625rem; line-height: 1.25; }
+.simple-seat-bid small { font-weight: 400; }
+.simple-seat-status { color: #b9cdb8; }
+.simple-player-seat.active .simple-seat-status { color: #d4efb1; }
+.simple-felt-table:not(.simple-group-table) .simple-seat-status { display: none; }
+.simple-seat-card { position: relative; }
+.simple-seat-card .tile-played-card, .simple-card-slot { width: 48px; height: 66px; }
+.simple-seat-card .tile-played-card { align-items: center; }
+.simple-card-slot { display: grid; place-items: center; border: 1px dashed #cce0b832; border-radius: 5px; color: #cce0b855; }
+.simple-player-seat.high-card .tile-played-card { outline: 2px solid #e9c978; outline-offset: 2px; }
+.simple-seat-card .tile-high-label { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: .5625rem; color: #ffe09b; margin-top: 3px; }
+.simple-group-table { height: auto; padding: 10px; border-radius: 18px; }
+.simple-group-table .simple-table-seats { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: min(520px, 56svh); overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; padding: 3px; }
+.simple-group-table .simple-player-seat { position: relative; transform: none; width: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 48px; align-items: center; gap: 6px; padding: 10px 8px 14px; border: 1px solid #8caa7b33; border-radius: 6px; background: #193328; }
+.simple-group-table .simple-player-seat.active { border-color: #b6d59c; background: #294a36; }
+.simple-group-table .simple-seat-name { padding: 0; border: 0; background: none; }
+.simple-group-table .simple-seat-details { align-items: flex-start; text-align: left; }
+.simple-group-table .simple-seat-card { justify-self: center; }
+.simple-table-seats:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.game-more { position: relative; }
+.game-more > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; padding: 8px 12px; color: var(--muted); font-size: .8125rem; }
+.game-more > div { position: absolute; right: 0; top: 100%; z-index: 5; min-width: 175px; display: flex; flex-direction: column; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: #1b2422; box-shadow: 0 8px 24px #0005; }
 @media (max-width: 600px) {
-  .table-seat-viewport { max-height: 540px; }
+  .simple-felt-table { border-radius: 20px; }
+  .simple-group-table { padding: 5px; }
+  .simple-group-table .simple-table-seats { gap: 5px; max-height: min(440px, 54svh); }
+  .simple-group-table .simple-player-seat { grid-template-columns: minmax(0, 1fr) 40px; padding: 8px 5px 13px; gap: 4px; }
+  .simple-group-table .tile-played-card, .simple-group-table .simple-card-slot { width: 40px; height: 58px; }
+  .simple-group-table .simple-seat-bid small { display: block; }
+  .game-header { flex-direction: row; align-items: center; margin-bottom: 14px; gap: 8px; }
+  .game-header h1 { font-size: 1.25rem; margin: 0; }
+  .game-header .eyebrow { margin-bottom: 4px; font-size: .625rem; }
+  .game-header-actions { display: flex; flex-wrap: nowrap; gap: 4px; }
+  .game-header-actions > * { flex: 0 0 auto; }
+  .game-header-actions > .text-button { font-size: .75rem; padding: 6px; }
+  .trick-status { padding: 8px 10px; gap: 6px 12px; }
+  .trick-status-suit > small, .trick-status-count { display: none; }
+  .trick-status-label { font-size: .625rem; }
+  .first-turn-note { font-size: .6875rem; }
 }

@@ -1035,7 +1035,7 @@ function App() {
           <div className="game-header">
             <div>
               <p className="eyebrow">{isSpectator ? "SPECTATING · LIVE GAME" : isGameEnd ? "GAME COMPLETE" : `ROUND ${String(roundNumber).padStart(2, "0")} · ${game.roundCards} ${game.roundCards === 1 ? "CARD" : "CARDS"}`}</p>
-              <h1>{isSpectator ? "Watching the table." : isGameEnd ? "Final scores." : isRoundEnd ? "Round in the books." : "The table is yours."}</h1>
+              <h1>{isSpectator ? "Watching the table." : isGameEnd ? "Final scores." : isRoundEnd ? "Round in the books." : "Game table"}</h1>
               {game.roundIndex === 1 && game.firstTurnCard && (
                 <p className="first-turn-note">
                   First turn: {game.firstTurnName} drew {game.firstTurnCard.rank}{game.firstTurnCard.suit}
@@ -1047,17 +1047,13 @@ function App() {
               )}
             </div>
             <div className="game-header-actions">
-              {turnPlayer && (
-                <span className="turn-badge" aria-live="polite">
-                  <small>{game.phase === "bidding" ? "BIDDING TURN" : "PLAY TURN"}</small>
-                  <strong>{turnPlayer.name}</strong>
-                </span>
-              )}
               <button type="button" className="text-button" onClick={() => setShowRoundScores(true)}>Scores & stats</button>
+              <details className="game-more"><summary>More</summary><div>
               {!isSpectator && <button type="button" className="text-button" onClick={() => setRenaming(true)}>Rename players</button>}
               {!isSpectator && !isGameEnd && (!room || room.isHost) && <button type="button" className="text-button" onClick={() => setConfirmEnd(true)}>Finish game</button>}
               {!isSpectator && (!room || room.isHost) && <button type="button" className="text-button" onClick={newGame}>＋ New game</button>}
               {room && <button type="button" className="text-button" onClick={() => setSessionPrompt(true)}>Leave room</button>}
+              </div></details>
             </div>
           </div>
           <div className="game-layout game-focused">
@@ -1066,24 +1062,7 @@ function App() {
                 <span>{game.phase === "bidding" ? "BIDDING" : isRoundEnd || isGameEnd ? "ROUND COMPLETE" : `TRICK ${game.trickNumber} OF ${game.roundCards}`}</span>
                 <span className="trump-label"><span>♠</span> SPADES ARE TRUMP</span>
               </div>
-              {game.players.length > 4 && (
-                <div className="group-table-heading">
-                  <div aria-live="polite">
-                    <strong>{turnPlayer ? `${turnPlayer.name}'s turn` : winner ? `${winner.name} wins` : "Round complete"}</strong>
-                    <span>{game.players.length} players at the table · {game.phase === "bidding"
-                      ? `${game.teams.length
-                        ? (usesIndividualTeamBids(game) ? game.players : game.teams).filter(entry => entry.bid !== null).length
-                        : game.players.filter(player => player.bid !== null).length} bids placed`
-                      : `${game.trick.length} cards played`}</span>
-                    {room?.spectators?.length > 0 && <span>{room.spectators.length} watching</span>}
-                  </div>
-                  <button type="button" className="text-button round-cards-open" onClick={() => setShowRoundCards(true)}>
-                    View all cards ({playedCardCount})
-                  </button>
-                </div>
-              )}
               <TrickStatus game={game} />
-              <p className="table-navigation-hint">One player at a time, clockwise around the table. The highlighted card is currently winning.</p>
               <PlayerTable game={game} room={room} />
               <section className="action-panel" id="turn-controls" tabIndex={-1}>
                 {game.phase === "bidding" && (
