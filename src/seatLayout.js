@@ -22,3 +22,11 @@ export function getGroupSeatPosition(index, count) {
   for (let row = rows - 1; row > 1; row--) positions.push({ gridRow: row, gridColumn: 1 });
   return positions[index];
 }
+
+export function getCircularSeatPosition(index, count) {
+  const angle = 2 * Math.PI * index / count - Math.PI / 2;
+  const radius = count >= 10 ? 43 : count > 4 ? 40 : 35;
+  const left = `${50 + Math.cos(angle) * radius}%`;
+  const top = `${50 + Math.sin(angle) * radius}%`;
+  return { left, top, "--seat-x": left, "--seat-y": top };
+}

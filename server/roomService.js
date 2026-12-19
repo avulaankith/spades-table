@@ -133,6 +133,8 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
     const playerCount = Number(settings.playerCount);
     const deckCount = Number(settings.deckCount);
     const startingCards = Number(settings.startingCards);
+    if (settings.blindBidEnabled !== undefined && typeof settings.blindBidEnabled !== "boolean") return fail(socket, "Choose standard or blind bidding.");
+    const blindBidEnabled = settings.blindBidEnabled !== false;
     const blindBidFromCards = Number(settings.blindBidFromCards ?? startingCards);
     const blindBidThroughCards = Number(settings.blindBidThroughCards ?? Math.floor((52 * deckCount) / playerCount));
     const maxCards = Math.floor((52 * deckCount) / playerCount);
@@ -169,7 +171,7 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
       spectators: [],
       settings: {
         playerCount, deckCount, startingCards, teamNames,
-        blindBidFromCards, blindBidThroughCards,
+        blindBidEnabled, blindBidFromCards, blindBidThroughCards,
         bidHelpEnabled: Boolean(settings.bidHelpEnabled)
       },
       status: "lobby",
@@ -235,7 +237,7 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
       return fail(socket, "A blind bid must be at least one set.");
     }
     if (action.type === "bid" && action.blindBid &&
-        (room.game.roundCards < room.settings.blindBidFromCards ||
+        (room.settings.blindBidEnabled === false || room.game.roundCards < room.settings.blindBidFromCards ||
          room.game.roundCards > room.settings.blindBidThroughCards)) {
       return fail(socket, "Blind bids are not available in this round.");
     }

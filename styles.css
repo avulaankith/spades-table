@@ -623,45 +623,6 @@ dialog.rename-dialog::backdrop { background: rgba(5, 10, 8, .76); }
 .final-scorecard .round-history-table th { color: #d3d8d0; }
 
 @media (max-width: 600px) {
-  .felt-table:not(.group-table) {
-    height: auto;
-    min-height: 0;
-    display: block;
-    overflow: visible;
-    padding: 8px;
-    border-radius: 18px;
-  }
-  .felt-table:not(.group-table) .table-center { display: none; }
-  .felt-table:not(.group-table) .table-seats {
-    position: relative;
-    inset: auto;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-content: start;
-    gap: 6px;
-  }
-  .felt-table:not(.group-table) .player-seat {
-    position: relative;
-    left: auto !important;
-    top: auto !important;
-    transform: none !important;
-    width: 100%;
-    padding: 8px 6px;
-    gap: 6px;
-    border: 1px solid rgba(194, 216, 184, .2);
-    border-radius: 10px;
-    background: #193328;
-  }
-  .felt-table:not(.group-table) .player-seat.active { border-color: var(--green); background: #294a36; box-shadow: inset 3px 0 var(--green); }
-  .felt-table:not(.group-table) .seat-name { font-size: .8125rem; text-align: center; }
-  .felt-table:not(.group-table) .seat-tags .bid-value { font-size: .875rem; }
-  .felt-table:not(.group-table) .seat-card-slot,
-  .felt-table:not(.group-table) .played-card { width: 52px; height: 70px; }
-  .felt-table:not(.group-table) .table-seats > .player-seat:nth-child(3):last-child {
-    grid-column: 1 / -1;
-    width: calc(50% - 3px);
-    justify-self: center;
-  }
   .scorecard-heading { padding-left: 12px; }
   .final-scorecard { margin: 12px auto 24px; padding: 20px 14px; }
   .scorecard-heading h1 { font-size: clamp(1.875rem, 8vw, 3rem); }
@@ -678,15 +639,6 @@ dialog.rename-dialog::backdrop { background: rgba(5, 10, 8, .76); }
   .hand-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); justify-content: center; }
   .hand-cards .playing-card { max-width: 80px; }
 }
-@media (max-width: 600px) {
-  .felt-table.four-player-table { height: auto; min-height: 0; display: block; padding: 8px; border-radius: 18px; overflow: visible; }
-  .four-player-table .table-center { display: none; }
-  .four-player-table .table-seats { position: relative; inset: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .four-player-table .player-seat { position: relative; left: auto !important; top: auto !important; transform: none !important; width: 100%; display: flex; flex-direction: column; padding: 8px 6px; gap: 6px; border: 1px solid rgba(194, 216, 184, .2); border-radius: 10px; background: #193328; }
-  .four-player-table .player-seat.active { border-color: var(--green); background: #294a36; box-shadow: inset 3px 0 var(--green); }
-  .four-player-table .seat-name { font-size: .8125rem; text-align: center; }
-  .four-player-table .seat-card-slot, .four-player-table .played-card { width: 52px; height: 70px; }
-}
 
 .blind-bid-setup { margin: 16px 0; padding: 14px 16px; border: 1px solid #577347; border-radius: 8px; background: #1c3027; }
 .blind-bid-setup h3 { margin: 0 0 6px; color: var(--green); font-size: 1rem; }
@@ -699,3 +651,49 @@ dialog.rename-dialog::backdrop { background: rgba(5, 10, 8, .76); }
 .team-round-table td > strong { display: block; font-size: 1.0625rem; }
 .team-round-table small { display: block; margin-top: 4px; color: var(--muted); font-size: .6875rem; line-height: 1.4; }
 .team-round-total { display: block; margin-top: 3px; font-weight: 600; color: #edf2e8; }
+
+/* A circular overview at every viewport size; selected seats have a readable detail panel. */
+.circular-table-viewport { width: 100%; max-width: 640px; margin: 0 auto; container-type: inline-size; }
+.felt-table.circular-table { display: block; position: relative; width: 100%; height: auto; min-height: 0; min-width: 0; aspect-ratio: 1; padding: 0; border-radius: 50%; overflow: visible; }
+.circular-table .table-seats { display: block; position: absolute; inset: 0; }
+.felt-table.circular-table .player-seat { position: absolute; transform: translate(-50%, -50%) !important; width: clamp(44px, var(--seat-width), 110px); height: auto; aspect-ratio: 1; padding: 3px; border: 1px solid #72876b; border-radius: 50%; background: #172e24; display: flex; align-items: center; justify-content: center; gap: 0; cursor: pointer; }
+.circular-table .player-seat.team-seat-1 { border-color: #a5a0d4; }
+.circular-table .player-seat.active { border: 2px solid #d3eeae; background: #35503a; box-shadow: 0 0 0 3px #b6d59c24; }
+.circular-table .player-seat.inspected, .circular-table .player-seat:focus-visible { outline: 2px solid #f3d596; outline-offset: 2px; }
+.circular-table .seat-details { width: 100%; min-width: 0; gap: 0; }
+.circular-table .seat-name { padding: 0; border: 0; background: transparent; font-size: clamp(10px, 2.1cqw, 13px); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.circular-table .seat-team, .circular-table .seat-number, .circular-table .seat-status, .circular-table .seat-card-slot, .circular-table .player-seat > .played-card { display: none !important; }
+.circular-table .seat-tags { gap: 0; }
+.circular-table .seat-tag { padding: 0; background: transparent; border-radius: 0; font-size: clamp(10px, 1.8cqw, 12px); line-height: 1.15; }
+.circular-table .seat-tags .bid-value { font-size: clamp(11px, 2cqw, 15px); }
+.circular-table .seat-win-counts { flex-wrap: nowrap; gap: 3px; }
+.circular-table .seat-word { display: none; }
+.seat-abbreviation { display: none; }
+.circular-table .seat-abbreviation { display: inline; }
+.circular-table .seat-tags > .seat-tag:not(.bid-value) { display: none; }
+.circular-table .seat-details > .seat-tag { display: none; }
+.felt-table.circular-table .table-center { display: flex; position: absolute; grid-area: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 51%; max-height: 48%; min-width: 0; padding: 5px; overflow: auto; border: 0; background: transparent; }
+.circular-table .table-center > strong { font-size: clamp(10px, 2.2cqw, 14px); white-space: normal; max-width: none; }
+.circular-table .current-trick-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; overflow: auto; margin: 5px 0 0; padding: 3px; width: 100%; }
+.circular-table .current-trick-cards li { flex: 0 0 40px; min-width: 0; }
+.circular-table .current-trick-cards li > span { display: block; font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.circular-table .current-trick-card { width: 30px; height: 42px; flex-basis: 42px; margin: auto; }
+.circular-table .current-trick-card strong, .circular-table .current-trick-card span { font-size: .875rem; }
+.seat-inspector { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 14px 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #172a22; font-size: .875rem; }
+.seat-inspector > strong { color: var(--green); }
+.seat-inspector small { flex-basis: 100%; color: var(--muted); }
+@media (max-width: 600px) {
+  .felt-table.circular-table .player-seat { left: var(--seat-x) !important; top: var(--seat-y) !important; }
+  .circular-table.dense-circle .player-seat { padding: 0; }
+  .circular-table.dense-circle .seat-name { font-size: 10px; }
+  .circular-table.dense-circle .seat-tag { font-size: 10px; }
+  .circular-table.dense-circle .seat-tags .bid-value { font-size: 10px; }
+  .circular-table .current-trick-cards li { flex-basis: 30px; }
+  .circular-table .table-center > span { display: none; }
+}
+.invite-url { display: flex; flex-direction: column; gap: 5px; flex: 1 1 100%; min-width: 0; font-size: .8125rem; color: var(--muted); }
+.invite-url input { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: #102219; color: #d0dacd; font-size: .8125rem; }
+
+.circle-team-key { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 14px; font-size: .8125rem; }
+.circle-team-key span { display: flex; align-items: center; gap: 5px; }
+@media (min-width: 601px) { .circular-table .seat-team { display: block !important; font-size: 11px; line-height: 1.1; } }

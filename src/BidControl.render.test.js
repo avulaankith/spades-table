@@ -79,3 +79,9 @@ for (const teams of [[], ["AC", "BD"]]) {
     assert.equal(result.scoreHistory[0].entries[0].points, 40);
   });
 }
+
+test('standard play hides the special mode entirely', () => {
+  const html = render({ blindBidEnabled: false, blindBidAvailable: false });
+  assert.doesNotMatch(html, /Double score|Set bid without|Reveal cards/);
+  assert.match(html, /Lock normal bid/);
+});

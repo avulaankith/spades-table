@@ -1,8 +1,8 @@
 import { useState } from "react";
 
-export default function BidControl({ roundCards, maxBid = roundCards, teamMode, blindBidAvailable, playerName, onBid, handRevealed, onRevealHand }) {
+export default function BidControl({ roundCards, maxBid = roundCards, teamMode, blindBidEnabled = true, blindBidAvailable, playerName, onBid, handRevealed, onRevealHand }) {
   const [bid, setBid] = useState(1);
-  const canBidBlind = blindBidAvailable && !handRevealed;
+  const canBidBlind = blindBidEnabled && blindBidAvailable && !handRevealed;
   return (
     <div className="bid-controls">
       <label className="bid-amount-label">
@@ -14,7 +14,7 @@ export default function BidControl({ roundCards, maxBid = roundCards, teamMode, 
           ))}
         </select>
       </label>
-      <div className="blind-bid-option">
+      {blindBidEnabled && <div className="blind-bid-option">
         <strong>Blind bid · Double score</strong>
         <p>Set your bid before seeing the cards. Make your {bid}-trick contract to earn {bid * 20} points instead of {bid * 10}, before bag penalties. A missed bid loses {bid * 10} points.</p>
         <button type="button" className="primary-button compact-button" disabled={!canBidBlind}
@@ -24,7 +24,7 @@ export default function BidControl({ roundCards, maxBid = roundCards, teamMode, 
         {!canBidBlind && <p className="blind-bid-unavailable" role="status">
           {handRevealed ? "Cards already revealed — place a normal bid this turn." : "Blind bids are outside the round range selected for this game."}
         </p>}
-      </div>
+      </div>}
       {canBidBlind ? (
         <>
           <span className="blind-bid-note">{teamMode ? "Agree on one team bid. " : ""}Your cards stay hidden until you set the bid or reveal them.</span>

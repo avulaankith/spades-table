@@ -23,7 +23,9 @@ import TrickStatus from "./TrickStatus.jsx";
 import BidControl from "./BidControl.jsx";
 import { isBidHandHidden } from "./bidVisibility.js";
 import GameRulesDialog from "./GameRulesDialog.jsx";
-import { getAlternatingSeatGridPosition, getGroupTableLayout, getGroupSeatPosition } from "./seatLayout.js";
+import { getCircularSeatPosition } from "./seatLayout.js";
+import { createInviteLink } from "./inviteLink.js";
+import { blindBidRuleLabel } from "./blindBidRules.js";
 import { readRoomSession, saveRoomSession } from "./roomSession.js";
 
 const SUITS = ["♣", "♦", "♥", "♠"];
@@ -53,6 +55,8 @@ function App() {
   const [names, setNames] = useState(DEFAULT_NAMES.slice(0, 2));
   const [deckCount, setDeckCount] = useState(1);
   const [startingCards, setStartingCards] = useState(3);
+  const [blindBidEnabled, setBlindBidEnabled] = useState(false);
+  const [inspectedSeat, setInspectedSeat] = useState(null);
   const [blindBidFromCards, setBlindBidFromCards] = useState(null);
   const [blindBidThroughCards, setBlindBidThroughCards] = useState(null);
   const [teamNames, setTeamNames] = useState(["Team 1", "Team 2"]);
@@ -215,6 +219,7 @@ function App() {
       deckCount,
       teamNames: cleanTeamNames,
       bidHelpEnabled,
+      blindBidEnabled,
       blindBidFromCards: effectiveBlindBidFrom,
       blindBidThroughCards: effectiveBlindBidThrough,
       startingCards: Math.min(startingCards, cardsEach),
@@ -234,6 +239,7 @@ function App() {
       firstPlayer,
       {
         bidHelpEnabled: setup.bidHelpEnabled,
+        blindBidEnabled: setup.blindBidEnabled,
         blindBidFromCards: setup.blindBidFromCards,
         blindBidThroughCards: setup.blindBidThroughCards
       }
@@ -450,6 +456,7 @@ function App() {
       deckCount,
       teamNames: cleanTeamNames,
       bidHelpEnabled,
+      blindBidEnabled,
       startingCards: Math.min(startingCards, cardsEach),
       blindBidFromCards: effectiveBlindBidFrom,
       blindBidThroughCards: effectiveBlindBidThrough
@@ -464,6 +471,7 @@ function App() {
         startingCards: setup.startingCards,
         teamNames: cleanTeamNames,
         bidHelpEnabled: setup.bidHelpEnabled,
+        blindBidEnabled: setup.blindBidEnabled,
         blindBidFromCards: setup.blindBidFromCards,
         blindBidThroughCards: setup.blindBidThroughCards
       }
@@ -526,7 +534,7 @@ function App() {
 
   async function copyRoomLink(spectator = false) {
     if (!room?.code) return;
-    const link = `${window.location.origin}${window.location.pathname}?room=${room.code}${spectator ? "&spectator=1" : ""}`;
+    const link = createInviteLink(window.location.href, room.code, spectator === true);
     try {
       await navigator.clipboard.writeText(link);
       setRoomError(spectator ? "Spectator invite link copied." : "Player invite link copied.");
@@ -637,6 +645,7 @@ function App() {
         teamNames: game.teams.map(team => team.name),
         startingCards: game.startingCards ?? room?.settings?.startingCards ?? startingCards,
         bidHelpEnabled: game.bidHelpEnabled,
+        blindBidEnabled: game.blindBidEnabled,
         blindBidFromCards: game.blindBidFromCards ?? room?.settings?.blindBidFromCards,
         blindBidThroughCards: game.blindBidThroughCards ?? room?.settings?.blindBidThroughCards
       }, (game.firstPlayer + 1) % game.players.length);
@@ -889,8 +898,13 @@ function App() {
                 </p>
               )}
               <div className="blind-bid-setup">
-                <h3>Blind bid · Double score</h3>
-                <p>Set a bid without seeing the cards. A successful contract scores double. As host, choose below which round sizes allow this option.</p>
+                <h3>Bidding rules</h3>
+                <fieldset className="mode-choice">
+                  <legend>Choose before starting</legend>
+                  <label><input type="radio" name="bidding-mode" checked={!blindBidEnabled} onChange={() => setBlindBidEnabled(false)} /><span>Standard play</span></label>
+                  <label><input type="radio" name="bidding-mode" checked={blindBidEnabled} onChange={() => setBlindBidEnabled(true)} /><span>Enable blind bids · ×2</span></label>
+                </fieldset>
+                <p>{blindBidEnabled ? "Players may bid before seeing cards during the selected rounds. Successful blind contracts score double; normal bids remain available." : "Players see their cards before bidding. Normal scoring applies."}</p>
               </div>
               <label className="bid-help-toggle">
                 <input type="checkbox" checked={bidHelpEnabled}
@@ -920,30 +934,31 @@ function App() {
                     <span className="select-arrow">⌄</span>
                   </span>
                 </label>
-                <label className="setting-control">
-                  <span>Allow blind bids from</span>
+                {blindBidEnabled && <><label className="setting-control">
+                  <span>Blind bids: from round</span>
                   <span className="select-wrap">
                     <select value={effectiveBlindBidFrom} onChange={(event) => setBlindBidFromCards(Number(event.target.value))}>
                       {Array.from({ length: maxCards - effectiveStartingCards + 1 }, (_, index) => {
                         const count = effectiveStartingCards + index;
-                        return <option value={count} key={count}>{count} {count === 1 ? "card" : "cards"}</option>;
+                        return <option value={count} key={count}>Round {count - effectiveStartingCards + 1} · {count} cards</option>;
                       })}
                     </select>
                     <span className="select-arrow">⌄</span>
                   </span>
                 </label>
                 <label className="setting-control">
-                  <span>Allow blind bids through</span>
+                  <span>Blind bids: through round</span>
                   <span className="select-wrap">
                     <select value={effectiveBlindBidThrough} onChange={(event) => setBlindBidThroughCards(Number(event.target.value))}>
                       {Array.from({ length: maxCards - effectiveBlindBidFrom + 1 }, (_, index) => {
                         const count = effectiveBlindBidFrom + index;
-                        return <option value={count} key={count}>{count} {count === 1 ? "card" : "cards"}</option>;
+                        return <option value={count} key={count}>Round {count - effectiveStartingCards + 1} · {count} cards</option>;
                       })}
                     </select>
                     <span className="select-arrow">⌄</span>
                   </span>
                 </label>
+                </>}
               </div>
               <div className="rule-note">
                 <span className="note-icon">♠</span>
@@ -951,7 +966,7 @@ function App() {
               </div>
               <div className="setup-footer">
                 <span className="max-note">
-                  {getRoundPlan(effectiveStartingCards, maxCards)} · Blind bids: {effectiveBlindBidFrom}–{effectiveBlindBidThrough} cards
+                  {getRoundPlan(effectiveStartingCards, maxCards)} · {blindBidEnabled ? `Blind bids: rounds ${effectiveBlindBidFrom - effectiveStartingCards + 1}–${effectiveBlindBidThrough - effectiveStartingCards + 1}` : "Standard bidding"}
                 </span>
                 <button
                   type="button"
@@ -991,7 +1006,9 @@ function App() {
     : null;
   const winner = game.phase === "trickComplete" ? game.players[game.lastWinner] : null;
   const scoreEntries = getScoreEntries(game);
-  const groupLayout = game.players.length > 4 ? getGroupTableLayout(game.players.length) : null;
+  const detailIndex = inspectedSeat !== null && game.players[inspectedSeat] ? inspectedSeat : game.phase === "bidding" ? game.bidIndex : game.turn;
+  const detailPlayer = game.players[detailIndex];
+  const detailTeam = game.teams[detailPlayer?.teamIndex];
   const playedSets = getRoundPlayedSets(game);
   const playedCardCount = playedSets.reduce((total, set) => total + set.cards.length, 0);
 
@@ -1093,8 +1110,7 @@ function App() {
                 ? "Each team submits one combined bid; all teammates' tricks count toward it. Every 5 bags costs 50 points and removes those 5 bags."
                 : "Every 5 bags costs 50 points and removes those 5 bags. Live updates after the round is scored."}</div>
               <p className="score-footnote">
-                Blind bids are available from {game.blindBidFromCards ?? game.startingCards} through {game.blindBidThroughCards ?? game.maxCards} cards each.
-                Successful blind contracts score double; missed bids and bags score normally.
+                {blindBidRuleLabel(game)}
               </p>
               <RoundScoreHistory game={game} />
             </aside>
@@ -1120,11 +1136,11 @@ function App() {
                 </div>
               )}
               {game.players.length >= 8 && <TrickStatus game={game} />}
-              {groupLayout && <p className="table-navigation-hint">Seats run clockwise. Scroll the table on smaller screens to see every player.</p>}
-              <div className={groupLayout ? "group-table-viewport" : undefined} tabIndex={groupLayout ? 0 : undefined}
-                role={groupLayout ? "region" : undefined} aria-label={groupLayout ? "Scrollable game table" : undefined}>
-              <div className={`felt-table${game.players.length > 4 ? " group-table" : ""}${game.players.length === 4 ? " four-player-table" : ""}`}
-                style={groupLayout ? { "--table-columns": groupLayout.columns, "--table-rows": groupLayout.rows } : undefined}>
+              <p className="table-navigation-hint">Seats run clockwise. Tap a seat for player details.</p>
+              {game.teams.length > 0 && <div className="circle-team-key">{game.teams.map((team, index) => <span key={index}><i className={`team-dot team-${index}`} />{team.name}</span>)}</div>}
+              <div className="circular-table-viewport">
+              <div className={`felt-table circular-table${game.players.length > 4 ? " group-table" : ""}${game.players.length >= 10 ? " dense-circle" : ""}`}
+                style={{ "--seat-width": game.players.length >= 10 ? "11cqw" : game.players.length > 4 ? "16cqw" : "23cqw" }}>
                 <div className="table-glow" />
                 <div className={`table-center${game.players.length > 4 ? " group-table-center" : ""}`}>
                   <span>♠</span>
@@ -1132,7 +1148,7 @@ function App() {
                     : game.phase === "playing" ? `${game.trick.length} / ${game.players.length} CARDS`
                       : game.phase === "trickComplete" ? `${winner?.name} WINS`
                         : isGameEnd ? "FINAL SCORES" : "ROUND COMPLETE"}</strong>
-                  {game.players.length > 4 && game.trick.length > 0 && (
+                  {game.trick.length > 0 && (
                     <>
                       <ol
                         className="current-trick-cards"
@@ -1162,16 +1178,14 @@ function App() {
                     const hasBid = game.teams.length ? team?.bid !== null && team?.bid !== undefined : player.bid !== null;
                     const isTurn = game.phase === "playing" && index === game.turn ||
                       game.phase === "bidding" && index === game.bidIndex;
-                    const gridPosition = getAlternatingSeatGridPosition(index);
-                    const seatPosition = game.players.length > 4
-                      ? getGroupSeatPosition(index, game.players.length)
-                      : game.players.length === 4 && game.teams.length > 0
-                        ? { ...getSeatPosition(index, game.players.length), ...gridPosition }
-                        : getSeatPosition(index, game.players.length);
+                    const seatPosition = getCircularSeatPosition(index, game.players.length);
                     return (
                       <div
                         key={index}
-                        className={`player-seat${isTurn ? " active" : ""}`}
+                        className={`player-seat team-seat-${player.teamIndex ?? 0}${isTurn ? " active" : ""}${inspectedSeat === index ? " inspected" : ""}`}
+                        role="button" tabIndex={0} onClick={() => setInspectedSeat(index)}
+                        onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setInspectedSeat(index); } }}
+                        aria-label={`${player.name}${team ? `, ${team.name}` : ""}: bid ${team ? team.bid ?? "not set" : player.bid ?? "not set"}, wins ${player.setsWon ?? 0}${team ? `, team wins ${team.setsWon ?? 0}` : ""}. Show details.`}
                         style={seatPosition}
                         aria-current={isTurn ? "true" : undefined}
                       >
@@ -1185,16 +1199,16 @@ function App() {
                               : player.bid === null ? "not set" : player.bid
                           }; ${player.setsWon ?? 0} player wins${team ? `; ${team.setsWon ?? 0} team wins` : ""}`}>
                             <span className="seat-tag bid-value" title="Current round bid">
-                              Bid {game.teams.length
+                              <span className="seat-word">Bid </span><span className="seat-abbreviation">B </span>{game.teams.length
                                 ? game.teams[player.teamIndex]?.bid ?? "—"
                                 : player.bid === null ? "—" : player.bid}
                             </span>
                             <span className="seat-win-counts">
                               <span className="seat-tag" title={`${player.name}'s wins this game`}>
-                                Wins {player.setsWon ?? 0}
+                                <span className="seat-word">Wins </span><span className="seat-abbreviation">W </span>{player.setsWon ?? 0}
                               </span>
                               {team && <span className="seat-tag" title={`${team.name}'s total wins this game`}>
-                                Team wins {team.setsWon ?? 0}
+                                <span className="seat-word">Team wins </span><span className="seat-abbreviation">T </span>{team.setsWon ?? 0}
                               </span>}
                             </span>
                             {(game.teams.length
@@ -1219,6 +1233,12 @@ function App() {
                 </div>
               </div>
               </div>
+              {detailPlayer && <div className="seat-inspector" aria-live="polite">
+                <strong>{detailPlayer.name}{detailTeam ? ` · ${detailTeam.name}` : ""}</strong>
+                <span>Bid {detailTeam ? detailTeam.bid ?? "—" : detailPlayer.bid ?? "—"} · Player wins {detailPlayer.setsWon ?? 0}{detailTeam ? ` · Team wins ${detailTeam.setsWon ?? 0}` : ""}</span>
+                {inspectedSeat !== null && <button type="button" className="text-button" onClick={() => setInspectedSeat(null)}>Follow turn</button>}
+                <small>B = bid · W = player wins · T = team wins</small>
+              </div>}
               <section className="action-panel">
                 {game.phase === "bidding" && (
                   <div className="action-box">
@@ -1238,6 +1258,7 @@ function App() {
                           roundCards={game.roundCards}
                           maxBid={maxBid}
                           teamMode={game.teams.length > 0}
+                          blindBidEnabled={game.blindBidEnabled !== false}
                           blindBidAvailable={blindBidAvailable}
                           playerName={activePlayer.name}
                           handRevealed={game.teams.length
@@ -1507,7 +1528,9 @@ function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomS
             <div className="room-invite">
               <span>ROOM CODE</span>
               <strong>{room.code}</strong>
+              <label className="invite-url">Player invite<input aria-label="Player invite URL" readOnly value={createInviteLink(window.location.href, room.code, false)} onFocus={event => event.target.select()} /></label>
               <button type="button" className="text-button" onClick={onCopyLink}>Copy player link</button>
+              <label className="invite-url">Spectator invite<input aria-label="Spectator invite URL" readOnly value={createInviteLink(window.location.href, room.code, true)} onFocus={event => event.target.select()} /></label>
               <button type="button" className="text-button" onClick={onCopySpectatorLink}>Copy spectator link</button>
             </div>
           )}
@@ -1515,9 +1538,9 @@ function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomS
             ? "Choose your teams by swapping players below. Teams stay equal in size and seats always alternate."
             : "The host chooses teams before starting. Players sit in alternating team order."}</p>}
           <p className="team-score-note">
-            Blind bids are available from {room.settings?.blindBidFromCards ?? room.settings?.startingCards ?? 3} through {room.settings?.blindBidThroughCards ?? "the final round"} cards each.
+            {blindBidRuleLabel(room.settings ?? {})}
             {room.settings?.teamNames?.length ? " Each team submits one combined bid." : ""}
-            {" "}Successful contracts score double; missed bids and bags score normally.
+
           </p>
           {room.spectators?.length > 0 && <p className="team-score-note">{room.spectators.length} spectator{room.spectators.length === 1 ? "" : "s"} watching: {room.spectators.map(spectator => spectator.name).join(", ")}</p>}
           <div className={`room-player-list${playerCount > 4 ? " large-lobby" : ""}`} aria-label="Room seats" tabIndex={playerCount > 4 ? 0 : undefined}>

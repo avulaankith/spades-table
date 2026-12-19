@@ -190,6 +190,7 @@ export function getMaxBidForPlayer(game, playerIndex) {
 }
 
 export function isBlindBidAllowed(game) {
+  if (game.blindBidEnabled === false) return false;
   const fromCards = game.blindBidFromCards ?? game.startingCards ?? 1;
   const throughCards = game.blindBidThroughCards ?? game.maxCards ?? game.roundCards;
   return game.roundCards >= fromCards && game.roundCards <= throughCards;
