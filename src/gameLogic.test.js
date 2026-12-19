@@ -154,6 +154,20 @@ test("individual overtricks trigger a 50-point penalty at five bags", () => {
   assert.equal(player.bags, 0);
 });
 
+test("zero bids score no contract points and all wins become bags", () => {
+  for (const tricks of [0, 1, 5]) {
+    const [player] = scoreIndividualRound([{ name: "Player", score: 0, bags: 0, bid: 0, tricks }]);
+    const { teams: [team] } = scoreTeamRound(
+      [{ name: "Player", teamIndex: 0, bid: 0, tricks }],
+      [{ name: "Team", score: 0, bags: 0, bid: 0 }]
+    );
+    assert.equal(player.score, tricks === 5 ? -50 : 0);
+    assert.equal(player.bags, tricks % 5);
+    assert.equal(team.score, player.score);
+    assert.equal(team.bags, player.bags);
+  }
+});
+
 test("bag penalties consume each group of five and carry only the remainder", () => {
   for (const [tricks, points, bags] of [[6, -50, 0], [8, -50, 2], [13, -100, 2]]) {
     const [player] = scoreIndividualRound([{ name: "Player", score: -10, bags: 0, bid: 1, tricks }]);

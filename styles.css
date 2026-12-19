@@ -152,7 +152,7 @@ main { flex: 1; width: min(1480px, calc(100% - 64px)); margin: 0 auto; }
 .game-header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 24px; }
 .game-header .eyebrow { margin-bottom: 8px; }
 .game-header h1 { font-size: clamp(28px, 4vw, 40px); }
-.game-header-actions { display: flex; gap: 8px; }
+.game-header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .turn-badge { min-width: 95px; display: flex; flex-direction: column; justify-content: center; padding: 5px 10px; border-left: 2px solid var(--green); background: rgba(182, 213, 156, .07); }
 .turn-badge small { color: var(--muted); font-size: 0.75rem; letter-spacing: 1px; }
 .turn-badge strong { color: var(--green); font-size: 0.9375rem; margin-top: 3px; }

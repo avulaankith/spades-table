@@ -27,3 +27,11 @@ test("individual history and empty team history still render", () => {
   assert.match(render({ ...game, teams: [] }), /Score change/);
   assert.match(render({ ...game, scoreHistory: [] }), /first completed round/);
 });
+
+test("round history displays zero bids as zero", () => {
+  const html = render({ teams: [], scoreHistory: [{ ...game.scoreHistory[0], entries: [
+    { ...game.scoreHistory[0].entries[0], bid: 0, blindBid: false }
+  ] }] });
+  assert.match(html, /<td>0<\/td>/);
+  assert.doesNotMatch(html, /No additional bid/);
+});

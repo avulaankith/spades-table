@@ -11,7 +11,7 @@ function bagResult(previousBags, bagsAdded) {
 }
 
 function individualRoundResult(player) {
-  const bagsAdded = player.bid > 0 ? Math.max(0, player.tricks - player.bid) : 0;
+  const bagsAdded = player.bid === null ? 0 : Math.max(0, player.tricks - player.bid);
   const result = bagResult(player.bags, bagsAdded);
   if (player.bid === null) return { ...result, points: null };
   const contractPoints = player.tricks < player.bid ? -player.bid * 10 : player.bid * 10;
@@ -317,7 +317,7 @@ export function getBidHelp(game, playerIndex) {
 
 export function applyBid(current, bid, blindBid = false, requestedPlayer = null) {
   if (!current || current.phase !== "bidding" || !Number.isInteger(bid) ||
-      bid < 1 ||
+      bid < 0 ||
       requestedPlayer !== null && current.bidIndex !== requestedPlayer) return current;
   if (blindBid && (bid < 1 || !isBlindBidAllowed(current))) return current;
   if (bid > getMaxBidForPlayer(current, current.bidIndex)) return current;

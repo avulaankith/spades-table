@@ -79,7 +79,7 @@ test("scorecards cover empty games, unique winners, team members and blind bid h
     { name: "C", bid: 1, points: 10, score: 10, bagsAdded: 5, bagsRemoved: 5, bags: 0 }
   ] }] };
   assert.match(scorecardText(legacy), /bid 3 \(blind\)/);
-  assert.match(scorecardText(legacy), /no additional bid/);
+  assert.match(scorecardText(legacy), /bid 0,/);
   assert.match(scorecardText(legacy), /5 penalized/);
   assert.doesNotMatch(scorecardText(legacy), /Nil/);
   assert.match(scorecardSvg(legacy), /3 \(blind\)/);

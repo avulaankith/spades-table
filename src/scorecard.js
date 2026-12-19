@@ -28,7 +28,7 @@ const escapeXml = (value) => String(value).replace(/[&<>"']/g, char => ({ "&": "
 
 function roundBidLabel(entry) {
   if (entry.bid == null) return "—";
-  const bid = entry.bid === 0 ? "no additional bid" : String(entry.bid);
+  const bid = String(entry.bid);
   return entry.blindBid ? `${bid} (blind)` : bid;
 }
 

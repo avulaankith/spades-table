@@ -67,7 +67,8 @@ test("actions reject invalid bids, wrong turns, wrong phases and duplicate card 
 
 test("team contracts are submitted once, and blind bids obey the configured round range", () => {
   const individual = freshGame(["A", "B"], 1, [], 5);
-  assert.strictEqual(applyBid(individual, 0), individual);
+  assert.equal(applyBid(individual, 0).players[0].bid, 0);
+  assert.strictEqual(applyBid(individual, 0, true), individual);
   assert.equal(applyBid(individual, 2, true).players[0].blindBid, true);
 
   const outsideRange = freshGame(["A", "B"], 1, [], 2, 0, {
@@ -87,6 +88,19 @@ test("team contracts are submitted once, and blind bids obey the configured roun
   const second = applyBid(first, 2);
   assert.equal(second.phase, "playing");
   assert.equal(second.teams[1].bid, 2);
+});
+
+test("zero normal bids advance bidding in individual and team games", () => {
+  for (const [names, teams] of [
+    [["A", "B"], []],
+    [["A", "B", "C", "D"], ["AC", "BD"]],
+    [["A", "B", "C", "D", "E", "F", "G", "H"], ["ACEG", "BDFH"]]
+  ]) {
+    let game = freshGame(names, 1, teams, 3);
+    while (game.phase === "bidding") game = applyBid(game, 0);
+    assert.equal(game.phase, "playing");
+    assert.ok((teams.length ? game.teams : game.players).every(entry => entry.bid === 0));
+  }
 });
 
 test("playing rejects a revoke and leaves the original hand intact", () => {

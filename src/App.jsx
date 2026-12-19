@@ -1091,6 +1091,7 @@ function App() {
                   <strong>{turnPlayer.name}</strong>
                 </span>
               )}
+              <button type="button" className="text-button round-cards-open" onClick={() => setShowRoundCards(true)}>View all cards ({playedCardCount})</button>
               <button type="button" className="text-button" onClick={() => setShowRoundScores(true)}>Round scores ({game.scoreHistory?.length ?? 0})</button>
               {!isSpectator && <button type="button" className="text-button" onClick={() => setRenaming(true)}>Rename players</button>}
               {!isSpectator && !isGameEnd && (!room || room.isHost) && <button type="button" className="text-button" onClick={() => setConfirmEnd(true)}>Finish game</button>}
@@ -1105,7 +1106,7 @@ function App() {
               <div className="score-legend">
                 <span>{game.teams.length ? "Team" : "Player"}</span>
                 <span title="Current bid">Bid</span>
-                <span title="Wins so far this game">Wins</span>
+                <span title="Wins this round">Wins</span>
                 <span title="Bags carried forward; pending bags are shown during play">Bags</span>
                 <span title="Completed-round score">Score</span>
                 <span title="Completed score; updates when the round is scored">Live</span>
@@ -1117,9 +1118,9 @@ function App() {
                     <span className="score-value bid-value" title="Combined team bid or individual bid">{entry.bid}</span>
                     <span
                       className="score-value"
-                      title="Wins so far this game"
+                      title="Wins this round"
                     >
-                      {entry.setsWon}
+                      {entry.tricks}
                     </span>
                     <span className="score-value" title="Bags carried forward; pending bags are shown during play">{entry.bags}</span>
                     <span className="score-total" title="Score from completed rounds">{entry.score}</span>
@@ -1135,7 +1136,6 @@ function App() {
               <p className="score-footnote">
                 {blindBidRuleLabel(game)}
               </p>
-              <RoundScoreHistory game={game} />
             </aside>
             <section className="table-area" id="game-table" tabIndex={-1}>
               <div className="table-meta">
@@ -1164,9 +1164,6 @@ function App() {
                       : `${game.trick.length} ${game.trick.length === 1 ? "card" : "cards"} played`}</span>
                     {room?.spectators?.length > 0 && <span>{room.spectators.length} watching</span>}
                   </div>
-                  <button type="button" className="text-button round-cards-open" onClick={() => setShowRoundCards(true)}>
-                    View all cards ({playedCardCount})
-                  </button>
                 </div>
               )}
               {game.players.length >= 8 && <TrickStatus game={game} />}
@@ -1230,17 +1227,17 @@ function App() {
                           {game.teams.length > 0 && <span className={`seat-team team-${player.teamIndex}`}>{game.teams[player.teamIndex]?.name}</span>}
                           <span className="seat-tags" aria-label={`${player.name}: bid ${
                             contract.bid ?? "not set"
-                          }; ${player.setsWon ?? 0} player wins${team ? `; ${team.setsWon ?? 0} team wins` : ""}`}>
+                          }; ${player.tricks ?? 0} player wins this round${team ? `; ${scoreEntries[player.teamIndex].tricks} team wins this round` : ""}`}>
                             <span className="seat-tag bid-value" title="Current round bid">
                               Bid {contract.bid ?? "—"}
                             </span>
                             {team && usesIndividualTeamBids(game) && <span className="seat-tag">Team bid {team.bid ?? "—"}</span>}
                             <span className="seat-win-counts">
-                              <span className="seat-tag" title={`${player.name}'s sets won this game`}>
-                                {game.players.length >= 8 ? `W ${player.setsWon ?? 0}` : `Wins ${player.setsWon ?? 0}`}
+                              <span className="seat-tag" title={`${player.name}'s sets won this round`}>
+                                {game.players.length >= 8 ? `W ${player.tricks ?? 0}` : `Wins ${player.tricks ?? 0}`}
                               </span>
-                              {team && <span className="seat-tag" title={`${team.name}'s total sets won this game`}>
-                                {game.players.length >= 8 ? `T ${team.setsWon ?? 0}` : `Team wins ${team.setsWon ?? 0}`}
+                              {team && <span className="seat-tag" title={`${team.name}'s sets won this round`}>
+                                {game.players.length >= 8 ? `T ${scoreEntries[player.teamIndex].tricks}` : `Team wins ${scoreEntries[player.teamIndex].tricks}`}
                               </span>}
                             </span>
                             {contract.blindBid && <span className="seat-tag">Blind ×2</span>}
@@ -1369,9 +1366,6 @@ function App() {
                     <h2 id="trick-history-title">Set history</h2>
                     <span>{game.trickHistory?.length ?? 0} completed this round</span>
                   </div>
-                  {game.players.length <= 4 && <button type="button" className="text-button round-cards-open" onClick={() => setShowRoundCards(true)}>
-                    View all cards ({playedCardCount})
-                  </button>}
                 </div>
                 {game.trickHistory?.length
                   ? <ol className="trick-history-list">
@@ -1400,6 +1394,7 @@ function App() {
               </section>
             </section>
           </div>
+          <RoundScoreHistory game={game} />
         </section>
       </main>
       {renameDialog}

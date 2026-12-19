@@ -25,9 +25,15 @@ for (const teamMode of [false, true]) {
     assert.match(html, /20 points instead of 10/);
     assert.match(html, /Reveal cards and bid normally/);
     assert.match(html, /<select/);
+    assert.match(html, /<option value="0">0 tricks<\/option>/);
     assert.doesNotMatch(html, /disabled/);
   });
 }
+
+test("zero remains available when it is the only allowed bid", () => {
+  const html = render({ maxBid: 0, blindBidEnabled: false });
+  assert.match(html, /<option value="0" selected="">/);
+});
 
 test("unavailable blind bids stay visible with a reason and a normal-bid action", () => {
   const revealed = render({ handRevealed: true });
