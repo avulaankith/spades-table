@@ -42,16 +42,15 @@ export default function GameRulesDialog({ onClose }) {
           <ul>
             <li>With 2–3 players, scoring is individual. From 4 players, choose individual scoring or two equal teams seated in alternating order.</li>
             <li>A successful bid earns 10 points per bid trick. A missed bid loses 10 points per bid trick. Tricks above the bid earn no points; each is one bag.</li>
-            <li>In team play, teammates combine their bids and tricks into one contract. The combined non-Nil bid cannot exceed the cards dealt to each player. Tricks won by any teammate count toward the contract.</li>
-            <li>Regular Nil is a bid of 0 with no bonus or failure penalty. In individual play, tricks taken on Nil add bags; in team play, those tricks count toward the shared contract.</li>
+            <li>In team play, one teammate submits a single positive bid for the team. Every teammate’s tricks count toward that contract, which cannot exceed the cards dealt to each player.</li>
             <li>Every 5 bags costs 50 points and removes those 5 bags. Remaining bags carry forward, as do scores. For example, 7 bags cause a 50-point penalty and leave 2 bags.</li>
           </ul>
         </section>
         <section>
-          <h3>Optional bidding variants</h3>
+          <h3>Blind bids</h3>
           <ul>
-            <li><strong>Standard Spades</strong> disables Blind Nil. In the optional <strong>Blind Nil variant</strong>, a player or team at least 200 points behind may bid 0 before seeing that bidder’s hand. Success earns 200 points; taking any trick loses 200. A team may have one Blind Nil bidder per round. Reveal the hidden hand to switch to a normal bid.</li>
-            <li><strong>Comeback Bid</strong> is a separate optional rule. A player or team at least 200 points behind may use one per round after seeing the hand. The game assigns a random bid from 1 through the maximum legal bid minus 2. A successful contract earns 1.5 times its usual contract points; missed bids and bags use normal scoring. It is unavailable when the maximum legal bid is below 3.</li>
+            <li>The host chooses an inclusive range of round sizes that allow blind bids. On those rounds, a player (or team representative) chooses to bid before seeing their hand or reveal their cards and bid normally. Nil is not available.</li>
+            <li>If a blind contract is made, its contract points are doubled. If it is missed, the usual penalty applies. Bags are scored normally. A team makes one combined blind-or-normal bid.</li>
             <li>Optional bid tips can show score targets and how many tricks are needed to meet a contract.</li>
           </ul>
         </section>

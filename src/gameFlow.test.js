@@ -15,7 +15,7 @@ for (const count of [2, 3, 4, 6, 8, 10, 12, 14, 16]) {
         const original = structuredClone(game);
         const dealt = new Set(game.players.flatMap(player => player.hand.map(card => card.id)));
         assert.equal(dealt.size, cards * count);
-        for (let i = 0; i < count; i++) {
+        while (game.phase === "bidding") {
           const index = game.bidIndex;
           game = applyBid(game, computerAction(game, index).bid, false, index);
         }
@@ -65,21 +65,28 @@ test("actions reject invalid bids, wrong turns, wrong phases and duplicate card 
   assert.equal(applyPlayCard(null, "missing"), null);
 });
 
-test("bid variants enforce feature flags, team limits and comeback eligibility", () => {
+test("team contracts are submitted once, and blind bids obey the configured round range", () => {
+  const individual = freshGame(["A", "B"], 1, [], 5);
+  assert.strictEqual(applyBid(individual, 0), individual);
+  assert.equal(applyBid(individual, 2, true).players[0].blindBid, true);
+
+  const outsideRange = freshGame(["A", "B"], 1, [], 2, 0, {
+    blindBidFromCards: 3,
+    blindBidThroughCards: 4
+  });
+  assert.strictEqual(applyBid(outsideRange, 1, true), outsideRange);
+  assert.equal(applyBid(outsideRange, 1).players[0].bid, 1);
+
   const base = freshGame(["A", "B", "C", "D"], 1, ["AC", "BD"], 5);
   assert.strictEqual(applyBid(base, 0, true), base);
-  assert.strictEqual(applyBid(base, 1, false, 0, true), base);
-  const eligible = { ...base, comebackBidEnabled: true, blindNilEnabled: true,
-    teams: [{ ...base.teams[0], score: -200 }, base.teams[1]] };
-  const comeback = applyBid(eligible, 3, false, 0, true);
-  assert.equal(comeback.players[0].comebackBid, true);
-  assert.strictEqual(applyBid(eligible, 4, false, 0, true), eligible);
-  const nil = applyBid(eligible, 0, true, 0);
-  assert.equal(nil.players[0].blindNil, true);
-  assert.strictEqual(applyBid(eligible, 1, true, 0), eligible);
-  const committed = applyBid(applyBid(base, 4), 1);
-  assert.strictEqual(applyBid(committed, 2), committed);
-  assert.equal(applyBid(committed, 1).players[2].bid, 1);
+  const first = applyBid(base, 3, true);
+  assert.equal(first.teams[0].bid, 3);
+  assert.equal(first.teams[0].blindBid, true);
+  assert.equal(first.players[2].bid, null);
+  assert.equal(first.bidIndex, 1);
+  const second = applyBid(first, 2);
+  assert.equal(second.phase, "playing");
+  assert.equal(second.teams[1].bid, 2);
 });
 
 test("playing rejects a revoke and leaves the original hand intact", () => {

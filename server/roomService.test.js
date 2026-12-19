@@ -130,41 +130,7 @@ test("a host can start the shared draw-to-lead flow", () => {
   assert.ok([0, 1].includes(selected.starterIndex));
 });
 
-test("blind nil actions require the bidder's team to trail by 200 points", () => {
-  const service = createRoomService();
-  const host = createSocket();
-  const guest = createSocket();
-  service.handleMessage(host, {
-    type: "createRoom",
-    hostName: "Host",
-    settings: { playerCount: 2, deckCount: 1, startingCards: 3, teamNames: ["A", "B"], blindNilEnabled: true }
-  });
-  const code = host.messages.at(-1).room.code;
-  service.handleMessage(guest, { type: "joinRoom", code, name: "Guest" });
-  const game = {
-    phase: "bidding",
-    bidIndex: 1,
-    roundCards: 3,
-    blindNilEnabled: true,
-    teams: [{ score: 0 }, { score: 0 }],
-    players: [{ teamIndex: 0, hand: [] }, { teamIndex: 1, hand: [] }]
-  };
-  service.handleMessage(host, { type: "sync", game });
-  service.handleMessage(guest, {
-    type: "action",
-    action: { type: "bid", bid: 0, blindNil: true }
-  });
-  assert.equal(guest.messages.at(-1).type, "error");
-
-  service.handleMessage(host, { type: "sync", game: { ...game, teams: [{ score: 200 }, { score: 0 }] } });
-  service.handleMessage(guest, {
-    type: "action",
-    action: { type: "bid", bid: 0, blindNil: true }
-  });
-  assert.equal(host.messages.at(-1).type, "playerAction");
-});
-
-test("blind nil actions are rejected in standard Spades mode", () => {
+test("the server accepts blind bids but rejects Nil and malformed bid types", () => {
   const service = createRoomService();
   const host = createSocket();
   const guest = createSocket();
@@ -172,107 +138,70 @@ test("blind nil actions are rejected in standard Spades mode", () => {
   service.handleMessage(host, {
     type: "sync",
     game: {
-      phase: "bidding", bidIndex: 1, roundCards: 3,
-      teams: [{ score: 200 }, { score: 0 }],
+      phase: "bidding", bidIndex: 1, roundCards: 3, teams: [],
       players: [{ teamIndex: 0, hand: [] }, { teamIndex: 1, hand: [] }]
     }
   });
-  service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 0, blindNil: true } });
+  service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 0 } });
   assert.equal(guest.messages.at(-1).type, "error");
-  assert.match(guest.messages.at(-1).message, /disabled/);
+  service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 2, blindBid: "yes" } });
+  assert.equal(guest.messages.at(-1).type, "error");
+  service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 2, blindBid: true } });
+  assert.equal(host.messages.at(-1).type, "playerAction");
+  assert.equal(host.messages.at(-1).action.blindBid, true);
 });
 
-test("the Blind Nil variant also permits an individual trailing by 200 points", () => {
+test("the server enforces the room's configured blind-bid round range", () => {
   const service = createRoomService();
   const host = createSocket();
   const guest = createSocket();
   service.handleMessage(host, {
     type: "createRoom", hostName: "Host",
-    settings: { playerCount: 2, deckCount: 1, startingCards: 3, teamNames: [], blindNilEnabled: true }
+    settings: {
+      playerCount: 2, deckCount: 1, startingCards: 3, teamNames: [],
+      blindBidFromCards: 4, blindBidThroughCards: 5
+    }
   });
   const code = host.messages.at(-1).room.code;
   service.handleMessage(guest, { type: "joinRoom", code, name: "Guest" });
   service.handleMessage(host, {
     type: "sync",
     game: {
-      phase: "bidding", bidIndex: 1, roundCards: 3, blindNilEnabled: true, teams: [],
-      players: [
-        { score: 200, teamIndex: null, hand: [] },
-        { score: 0, teamIndex: null, hand: [] }
-      ]
+      phase: "bidding", bidIndex: 1, roundCards: 3, teams: [],
+      players: [{ teamIndex: 0, hand: [] }, { teamIndex: 1, hand: [] }]
     }
   });
-  service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 0, blindNil: true } });
+
+  service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 1, blindBid: true } });
+  assert.equal(guest.messages.at(-1).type, "error");
+  service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 1 } });
   assert.equal(host.messages.at(-1).type, "playerAction");
 });
 
-test("the server draws a valid random comeback bid for an eligible player", () => {
+test("team bid is one positive combined amount for the team's contract", () => {
   const service = createRoomService();
   const host = createSocket();
   const guest = createSocket();
   service.handleMessage(host, {
     type: "createRoom", hostName: "Host",
-    settings: { playerCount: 2, deckCount: 1, startingCards: 3, teamNames: [], comebackBidEnabled: true }
+    settings: { playerCount: 4, deckCount: 1, startingCards: 3, teamNames: ["A", "B"] }
   });
   const code = host.messages.at(-1).room.code;
   service.handleMessage(guest, { type: "joinRoom", code, name: "Guest" });
   service.handleMessage(host, {
     type: "sync",
     game: {
-      phase: "bidding", bidIndex: 1, roundCards: 6, comebackBidEnabled: true, teams: [],
-      players: [
-        { score: 200, teamIndex: null, bid: null, hand: [] },
-        { score: 0, teamIndex: null, bid: null, hand: [] }
-      ]
+      phase: "bidding", bidIndex: 1, roundCards: 3, teams: [{ score: 0, bid: 2 }, { score: 0, bid: null }],
+      players: [{ teamIndex: 0, bid: null, hand: [] }, { teamIndex: 1, bid: null, hand: [] },
+        { teamIndex: 0, bid: null, hand: [] }, { teamIndex: 1, bid: null, hand: [] }]
     }
   });
 
-  service.handleMessage(guest, { type: "requestComebackBid" });
-  const response = host.messages.at(-1);
-  assert.equal(response.type, "playerAction");
-  assert.equal(response.playerIndex, 1);
-  assert.equal(response.action.type, "bid");
-  assert.equal(response.action.comebackBid, true);
-  assert.ok(response.action.bid >= 1 && response.action.bid <= 4);
-});
-
-test("the server rejects comeback bids when disabled or not eligible", () => {
-  const service = createRoomService();
-  const host = createSocket();
-  const guest = createSocket();
-  service.handleMessage(host, {
-    type: "createRoom", hostName: "Host",
-    settings: { playerCount: 2, deckCount: 1, startingCards: 3, teamNames: [], comebackBidEnabled: true }
-  });
-  const code = host.messages.at(-1).room.code;
-  service.handleMessage(guest, { type: "joinRoom", code, name: "Guest" });
-  service.handleMessage(host, {
-    type: "sync",
-    game: {
-      phase: "bidding", bidIndex: 1, roundCards: 6, comebackBidEnabled: false, teams: [],
-      players: [
-        { score: 200, teamIndex: null, bid: null, hand: [] },
-        { score: 0, teamIndex: null, bid: null, hand: [] }
-      ]
-    }
-  });
-  service.handleMessage(guest, { type: "requestComebackBid" });
+  service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 0 } });
   assert.equal(guest.messages.at(-1).type, "error");
-  assert.match(guest.messages.at(-1).message, /disabled/);
-
-  service.handleMessage(host, {
-    type: "sync",
-    game: {
-      phase: "bidding", bidIndex: 1, roundCards: 6, comebackBidEnabled: true, teams: [],
-      players: [
-        { score: 199, teamIndex: null, bid: null, hand: [] },
-        { score: 0, teamIndex: null, bid: null, hand: [] }
-      ]
-    }
-  });
-  service.handleMessage(guest, { type: "requestComebackBid" });
-  assert.equal(guest.messages.at(-1).type, "error");
-  assert.match(guest.messages.at(-1).message, /200-point deficit/);
+  service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 3 } });
+  assert.equal(host.messages.at(-1).type, "playerAction");
+  assert.equal(host.messages.at(-1).action.bid, 3);
 });
 
 test("spectators can join started games and receive no private hands or game actions", () => {
@@ -330,19 +259,19 @@ test("online team bids cannot exceed the number of cards dealt per player", () =
       phase: "bidding",
       bidIndex: 3,
       roundCards: 3,
-      teams: [{ score: 0 }, { score: 0 }],
+      teams: [{ score: 0, bid: 2 }, { score: 0, bid: null }],
       players: [
-        { teamIndex: 0, bid: 2, hand: [] },
-        { teamIndex: 1, bid: 1, hand: [] },
-        { teamIndex: 0, bid: 0, hand: [] },
+        { teamIndex: 0, bid: null, hand: [] },
+        { teamIndex: 1, bid: null, hand: [] },
+        { teamIndex: 0, bid: null, hand: [] },
         { teamIndex: 1, bid: null, hand: [] }
       ]
     }
   });
 
-  service.handleMessage(bidder, { type: "action", action: { type: "bid", bid: 3 } });
+  service.handleMessage(bidder, { type: "action", action: { type: "bid", bid: 4 } });
   assert.equal(bidder.messages.at(-1).type, "error");
-  service.handleMessage(bidder, { type: "action", action: { type: "bid", bid: 2 } });
+  service.handleMessage(bidder, { type: "action", action: { type: "bid", bid: 3 } });
   assert.equal(host.messages.at(-1).type, "playerAction");
 });
 
@@ -878,7 +807,9 @@ test("malformed host snapshots are rejected without corrupting the room", () => 
 test("invalid room settings and unsupported messages return errors", () => {
   for (const settings of [
     { deckCount: 0 }, { deckCount: 7 }, { startingCards: 0 }, { startingCards: 27 },
-    { startingCards: 1.5 }, { teamNames: ["Only one"] }
+    { startingCards: 1.5 }, { teamNames: ["Only one"] },
+    { blindBidFromCards: 2 }, { blindBidFromCards: 5, blindBidThroughCards: 4 },
+    { blindBidThroughCards: 27 }
   ]) {
     const service = createRoomService();
     const host = createSocket();
@@ -889,7 +820,7 @@ test("invalid room settings and unsupported messages return errors", () => {
   }
   const service = createRoomService();
   const socket = createSocket();
-  for (const message of [null, 4, {}, { type: "unknown" }, { type: "requestComebackBid" }]) {
+  for (const message of [null, 4, {}, { type: "unknown" }, { type: "unsupported" }]) {
     service.handleMessage(socket, message);
     assert.equal(socket.messages.at(-1).type, "error");
   }

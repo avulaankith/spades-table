@@ -12,16 +12,27 @@ The HTTP and WebSocket integration tests open local listening sockets, so the te
 
 ## Verified on 2026-12-18
 
-161 tests passed, with no failures or skipped tests. The production build and `git diff --check` passed. Node's coverage report measured 95.91% line coverage, 90.84% branch coverage, and 95.67% function coverage in loaded JavaScript modules. JSX components are not included in those percentages.
+Latest release run: all 177 tests passed, including unit, rendered-component, HTTP, and real WebSocket integration tests, with no failures or skipped tests. The production build and `git diff --check` passed. Run this subset without opening listening sockets:
 
-Coverage includes:
+```sh
+node --test --experimental-test-coverage src/*.test.js server/roomService.test.js server/roomStore.test.js
+```
+
+The preceding 160-test unit/render subset measured 98.88% line coverage, 89.36% branch coverage, and 97.30% function coverage in the loaded JavaScript modules. Those percentages exclude the HTTP server, static-file serving module, and JSX source. The new trick summary JSX is exercised separately through static React rendering tests.
+
+The full HTTP/WebSocket suite was rerun successfully before this release. Interactive browser verification of the latest UI changes remains outstanding.
+
+Test suite scope:
 
 - Complete maximum-hand-size rounds for every supported player count (2, 3, 4, 6, 8, 10, 12, 14, 16), all six deck counts, and both scoring modes where supported. Checks cover unique cards, legal computer actions, turn order, trick totals, histories, scoring, and immutable transitions.
-- Scoring contracts, Nil, Blind Nil, Comeback Bid, bag penalties, team bid caps, following suit, duplicate-card ties, and rejection of invalid or stale actions.
+- Scoring contracts, single team bids, positive blind bids, team bid limits, bag penalties, following suit, duplicate-card ties, and rejection of invalid or stale actions. Additional scoring checks compare individual and team contracts across negative/zero/positive scores, all five bag remainders, blind success/failure, and multiple bag penalties.
 - Real WebSocket joining, starter selection, team swaps, private hands, renaming, disconnects, and rejoining for every supported player count.
 - Room permissions, spectators, host transfer, reconnect deadlines, rematches, persistence, malformed messages, and malformed snapshots.
 - Production HTTP assets, SPA fallback, HEAD requests, missing files, invalid URLs, traversal rejection, and continued service after file errors.
 - Saved browser-session helpers, scorecard data/text/SVG, image-export success and failure, image sizing, and object-URL cleanup. Canvas and image APIs are mocked in export unit tests.
+
+- Current-trick summaries for 8, 10, 12, 14, and 16 players in team and individual modes: high card, trump precedence, duplicate ties, player/team attribution, lead-suit names, empty-trick reset, and completed-set labels. Render tests verify visible text, escaping, red suits, deck labels, and live-region accessibility.
+- Equal team sizes, alternating neighbors including the last/first seat, unique grid positions, every possible starter, and preservation of seat identities and teams on the next deal.
 
 ## Bugs fixed
 
@@ -31,4 +42,4 @@ Coverage includes:
 
 ## Remaining verification limits
 
-No connected browser was available for interactive UI testing. React event wiring, responsive layouts, real canvas rendering, native share/clipboard/print dialogs, and multi-tab browser flows have not been exercised by this suite. Heartbeat termination and several uncommon error branches are also not fully covered. Passing tests and high coverage do not establish that every function or possible bug has been tested.
+Interactive UI testing of the latest changes has not been completed. React event wiring, responsive layouts, real canvas rendering, native share/clipboard/print dialogs, and multi-tab browser flows have not been exercised by this suite. Heartbeat termination and several uncommon error branches are also not fully covered. Passing tests and high coverage do not establish that every function or possible bug has been tested.

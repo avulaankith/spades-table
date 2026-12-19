@@ -7,39 +7,28 @@ function bagResult(previousBags, bagsAdded) {
 }
 
 function individualRoundResult(player) {
-  const bagsAdded = player.bid === 0 && !player.blindNil
-    ? player.tricks
-    : player.bid > 0 ? Math.max(0, player.tricks - player.bid) : 0;
+  const bagsAdded = player.bid > 0 ? Math.max(0, player.tricks - player.bid) : 0;
   const result = bagResult(player.bags, bagsAdded);
   if (player.bid === null) return { ...result, points: null };
-  if (player.bid === 0) {
-    const nilPoints = player.blindNil ? (player.tricks === 0 ? 200 : -200) : 0;
-    return { ...result, points: nilPoints - result.bagPenalty };
-  }
   const contractPoints = player.tricks < player.bid ? -player.bid * 10 : player.bid * 10;
-  const scoredContractPoints = player.comebackBid && player.tricks >= player.bid
-    ? contractPoints * 1.5
+  const scoredContractPoints = player.blindBid && player.tricks >= player.bid
+    ? contractPoints * 2
     : contractPoints;
   return { ...result, points: scoredContractPoints - result.bagPenalty };
 }
 
 function teamRoundResult(team, members) {
-  const bid = members.reduce((total, player) => total + (player.bid || 0), 0);
+  const bid = team.bid ?? members.reduce((total, player) => total + (player.bid || 0), 0);
   const tricks = members.reduce((total, player) => total + player.tricks, 0);
-  const nilPoints = members.reduce((total, player) =>
-    total + (player.bid === 0 && player.blindNil
-      ? (player.tricks === 0 ? 1 : -1) * 200
-      : 0), 0
-  );
   let contractPoints = 0;
   const contractOvertricks = Math.max(0, tricks - bid);
   if (bid > 0 && tricks >= bid) {
-    contractPoints = bid * 10 * (members.some(player => player.comebackBid) ? 1.5 : 1);
+    contractPoints = bid * 10 * ((team.blindBid || members.some(player => player.blindBid)) ? 2 : 1);
   } else if (bid > 0) {
     contractPoints = -bid * 10;
   }
   const result = bagResult(team.bags, contractOvertricks);
-  return { ...result, points: contractPoints + nilPoints - result.bagPenalty };
+  return { ...result, points: contractPoints - result.bagPenalty };
 }
 
 export function scoreIndividualRound(players) {
@@ -72,18 +61,18 @@ export function completeRound(game) {
     ? game.teams.map((team, index) => teamRoundResult(team, game.players.filter(player => player.teamIndex === index)))
     : game.players.map(individualRoundResult);
   const roundBidsAndTricks = game.teams.length
-    ? game.teams.map((_, teamIndex) => {
+    ? game.teams.map((team, teamIndex) => {
       const members = game.players.filter(player => player.teamIndex === teamIndex);
       return {
-        bid: members.reduce((total, player) => total + (player.bid || 0), 0),
+        bid: team.bid ?? members.reduce((total, player) => total + (player.bid || 0), 0),
         tricks: members.reduce((total, player) => total + player.tricks, 0),
-        blindNil: members.some(player => player.blindNil)
+        blindBid: Boolean(team.blindBid || members.some(player => player.blindBid))
       };
     })
     : game.players.map(player => ({
       bid: player.bid,
       tricks: player.tricks,
-      blindNil: Boolean(player.blindNil)
+      blindBid: Boolean(player.blindBid)
     }));
   const before = game.teams.length ? game.teams : game.players;
   const after = game.teams.length ? scored.teams : scored.players;
@@ -130,7 +119,8 @@ export function canPlay(card, player, trick, leadSuit) {
 export function computerAction(game, index) {
   if (game.phase === "bidding" && game.bidIndex === index) {
     const estimate = game.players[index].hand.filter((card) => card.suit === "♠" || card.value >= 10).length;
-    return { type: "bid", bid: Math.min(estimate, getMaxBidForPlayer(game, index)) };
+    const minimumBid = 1;
+    return { type: "bid", bid: Math.max(minimumBid, Math.min(estimate, getMaxBidForPlayer(game, index))) };
   }
   if (game.phase === "playing" && game.turn === index) {
     const player = game.players[index];
@@ -196,32 +186,13 @@ export function getRoundPlayedSets(game) {
 export function getMaxBidForPlayer(game, playerIndex) {
   const player = game.players[playerIndex];
   if (!player || !game.teams.length || player.teamIndex === null) return game.roundCards;
-  const teamBid = game.players.reduce((total, member, index) =>
-    index !== playerIndex && member.teamIndex === player.teamIndex
-      ? total + (member.bid || 0)
-      : total, 0
-  );
-  return Math.max(0, game.roundCards - teamBid);
+  return game.roundCards;
 }
 
-export function canComebackBid(game, playerIndex) {
-  const player = game.players?.[playerIndex];
-  if (!game.comebackBidEnabled || game.phase !== "bidding" || !player || player.bid != null ||
-      getMaxBidForPlayer(game, playerIndex) < 3) return false;
-  const teams = game.teams ?? [];
-  if (teams.length && player.teamIndex !== null) {
-    const team = teams[player.teamIndex];
-    return Boolean(team &&
-      teams.some((opponent, index) => index !== player.teamIndex && opponent.score - team.score >= 200) &&
-      !game.players.some(member => member.teamIndex === player.teamIndex && member.comebackBid));
-  }
-  return game.players.some((opponent, index) => index !== playerIndex && opponent.score - player.score >= 200);
-}
-
-export function getRandomComebackBid(game, playerIndex, random = Math.random) {
-  if (!canComebackBid(game, playerIndex)) return null;
-  const maximumBid = getMaxBidForPlayer(game, playerIndex);
-  return Math.floor(random() * (maximumBid - 2)) + 1;
+export function isBlindBidAllowed(game) {
+  const fromCards = game.blindBidFromCards ?? game.startingCards ?? 1;
+  const throughCards = game.blindBidThroughCards ?? game.maxCards ?? game.roundCards;
+  return game.roundCards >= fromCards && game.roundCards <= throughCards;
 }
 
 export function getScoreEntries(game) {
@@ -247,10 +218,13 @@ export function getScoreEntries(game) {
     const members = game.players.filter((player) => player.teamIndex === teamIndex);
     const submitted = members.filter((player) => player.bid !== null);
     const allBidsSubmitted = submitted.length === members.length;
-    const currentRound = !isComplete && allBidsSubmitted ? teamRoundResult(team, members) : null;
+    const teamBidSubmitted = team.bid !== undefined ? team.bid !== null : allBidsSubmitted;
+    const currentRound = !isComplete && teamBidSubmitted ? teamRoundResult(team, members) : null;
     return {
       name: team.name,
-      bid: allBidsSubmitted ? submitted.reduce((total, player) => total + (player.bid || 0), 0) : "—",
+    bid: team.bid !== undefined
+      ? team.bid === null ? "—" : team.bid
+      : allBidsSubmitted ? submitted.reduce((total, player) => total + (player.bid || 0), 0) : "—",
       tricks: members.reduce((total, player) => total + player.tricks, 0),
       setsWon: team.setsWon ?? 0,
       bags: currentRound?.pendingBags ?? team.bags % 5,
@@ -282,13 +256,10 @@ export function getBidHelp(game, playerIndex) {
   const contractToTie = Math.ceil(pointsToTie / 10);
   const contractToLead = Math.ceil(pointsToLead / 10);
   const teamCommittedBid = teamMode
-    ? game.players.reduce((total, member, index) =>
-      index !== playerIndex && member.teamIndex === player.teamIndex && member.bid !== null
-        ? total + (member.bid || 0)
-        : total, 0)
+    ? 0
     : 0;
   const currentContractBid = teamMode
-    ? game.players.filter(member => member.teamIndex === player.teamIndex)
+    ? ownEntry?.bid ?? game.players.filter(member => member.teamIndex === player.teamIndex)
       .reduce((total, member) => total + (member.bid || 0), 0)
     : player.bid || 0;
   const subject = teamMode ? ownEntry?.name : player.name;
@@ -314,10 +285,10 @@ export function getBidHelp(game, playerIndex) {
     if (teamMode) {
       const teamIndex = game.teams.indexOf(entry);
       const members = game.players.filter(member => member.teamIndex === teamIndex);
-      if (members.some(member => member.bid === null)) return null;
+      if (entry.bid === null && members.some(member => member.bid === null)) return null;
       return {
         name: entry.name,
-        bid: members.reduce((total, member) => total + (member.bid || 0), 0),
+        bid: entry.bid ?? members.reduce((total, member) => total + (member.bid || 0), 0),
         tricks: members.reduce((total, member) => total + member.tricks, 0)
       };
     }
@@ -335,26 +306,42 @@ export function getBidHelp(game, playerIndex) {
     }
   }
 
-  return tips.map(tip => `${tip} (${pointsSource} estimate; Nil and bags are separate.)`);
+  return tips.map(tip => `${tip} (${pointsSource} estimate; bags are tracked separately.)`);
 }
 
-export function applyBid(current, bid, blindNil = false, requestedPlayer = null, comebackBid = false) {
-  if (!current || current.phase !== "bidding" || !Number.isInteger(bid) || bid < 0 || requestedPlayer !== null && current.bidIndex !== requestedPlayer) return current;
-  if (blindNil && (!current.blindNilEnabled || bid !== 0)) return current;
-  if (comebackBid && (!canComebackBid(current, current.bidIndex) ||
-      bid < 1 || bid > getMaxBidForPlayer(current, current.bidIndex) - 2)) return current;
+export function applyBid(current, bid, blindBid = false, requestedPlayer = null) {
+  if (!current || current.phase !== "bidding" || !Number.isInteger(bid) ||
+      bid < 1 ||
+      requestedPlayer !== null && current.bidIndex !== requestedPlayer) return current;
+  if (blindBid && (bid < 1 || !isBlindBidAllowed(current))) return current;
   if (bid > getMaxBidForPlayer(current, current.bidIndex)) return current;
   const next = structuredClone(current);
-  next.players[next.bidIndex].bid = bid;
-  next.players[next.bidIndex].blindNil = blindNil;
-  next.players[next.bidIndex].comebackBid = comebackBid;
+  const player = next.players[next.bidIndex];
+  if (next.teams.length) {
+    const team = next.teams[player.teamIndex];
+    if (team.bid !== null && team.bid !== undefined) return current;
+    team.bid = bid;
+    team.blindBid = blindBid;
+    team.bidSubmittedBy = next.bidIndex;
+  } else {
+    player.bid = bid;
+    player.blindBid = blindBid;
+  }
   next.bidReveal = false;
-  if (next.players.every((player) => player.bid !== null)) {
+  next.bidRevealedTeamIndex = null;
+  const allBidsSubmitted = next.teams.length
+    ? next.teams.every(team => team.bid !== null && team.bid !== undefined)
+    : next.players.every(player => player.bid !== null);
+  if (allBidsSubmitted) {
     next.phase = "playing";
     next.turn = (next.dealer + 1) % next.players.length;
   } else {
     let nextBidder = (next.bidIndex + 1) % next.players.length;
-    while (next.players[nextBidder].bid !== null) {
+    const hasSubmitted = index => next.teams.length
+      ? next.teams[next.players[index].teamIndex].bid !== null &&
+        next.teams[next.players[index].teamIndex].bid !== undefined
+      : next.players[index].bid !== null;
+    while (hasSubmitted(nextBidder)) {
       nextBidder = (nextBidder + 1) % next.players.length;
     }
     next.bidIndex = nextBidder;

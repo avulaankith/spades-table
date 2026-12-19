@@ -201,7 +201,8 @@ main { flex: 1; width: min(1480px, calc(100% - 64px)); margin: 0 auto; }
 .player-seat.active { z-index: 3; }
 .seat-name { width: 100%; padding: 3px 5px; overflow: hidden; border: 1px solid rgba(194, 216, 184, .18); border-radius: 12px; background: rgba(12, 25, 18, .83); color: #d7e1d3; font-size: 0.75rem; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 .player-seat.active .seat-name { border-color: var(--green); color: var(--green); box-shadow: 0 0 12px rgba(182, 213, 156, .24); }
-.seat-tags { width: 100%; display: flex; justify-content: center; flex-wrap: wrap; gap: 2px; }
+.seat-tags { width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px; }
+.seat-win-counts { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 2px 4px; max-width: 100%; }
 .seat-tag { padding: 2px 3px; border-radius: 6px; background: rgba(12, 25, 18, .8); color: #d0dacd; font-size: 0.6875rem; line-height: 1.2; white-space: nowrap; }
 .player-seat.active .seat-tag { color: var(--green); }
 .seat-card-slot { width: 64px; height: 88px; display: grid; place-items: center; border: 1px dashed rgba(215, 232, 205, .18); border-radius: 5px; color: rgba(215, 232, 205, .3); font-size: 1.375rem; }
@@ -384,16 +385,38 @@ input, select, .player-input, .team-name-row input { font-size: 1rem; }
 .group-table-heading strong { display: block; color: var(--green); overflow-wrap: anywhere; }
 .group-table-heading span { display: block; color: var(--muted); font-size: .8125rem; margin-top: 4px; }
 .group-table-heading button { flex-shrink: 0; }
-.felt-table.group-table { height: auto; min-height: 0; display: block; padding: 16px; border-radius: 18px; }
-.group-table .table-center { display: none; }
-.group-table .table-seats { position: relative; width: 100%; min-width: 0; justify-self: stretch; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-content: start; gap: 10px; max-height: min(480px, 48svh); min-height: 150px; overflow-y: auto; overscroll-behavior-y: contain; padding: 4px; scrollbar-gutter: stable; }
-.group-table .player-seat { position: relative; left: auto; top: auto; transform: none; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 56px; align-items: center; gap: 8px; padding: 10px; border: 1px solid rgba(194, 216, 184, .2); border-radius: 10px; background: #193328; }
-.group-table .player-seat.active { border-color: var(--green); background: #294a36; box-shadow: inset 3px 0 var(--green); }
-.group-table .seat-details { align-items: flex-start; }
-.group-table .seat-name { font-size: .875rem; white-space: normal; overflow-wrap: anywhere; padding: 0; border: 0; border-radius: 0; background: none; text-align: left; }
-.group-table .seat-tags { justify-content: flex-start; }
-.group-table .seat-tag { font-size: .6875rem; }
-.group-table .seat-card-slot, .group-table .played-card { width: 56px; height: 78px; }
+.trick-status { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px 20px; margin: 0 0 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: #1c3027; color: #edf2e8; }
+.trick-status-suit, .trick-status-winner { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.trick-status-label { color: var(--muted); font-size: .75rem; }
+.trick-status-suit > strong { font-size: 1.125rem; }
+.trick-status-suit small { color: #bac8be; font-size: .75rem; }
+.trick-status-card { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 1.5rem; }
+.trick-status-card small { color: #bac8be; font-size: .75rem; font-weight: 400; }
+.trick-status .red { color: #ffaaa2; }
+.trick-status-player { font-size: .9375rem; line-height: 1.4; }
+.trick-status-count { grid-column: 1 / -1; color: var(--muted); font-size: .75rem; }
+@media (max-width: 380px) {
+  .trick-status { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+}
+.felt-table.group-table { height: clamp(440px, 56svh, 560px); min-height: 440px; padding: 0; border-radius: 46% / 38%; }
+.group-table .table-center { display: flex; width: min(60%, 540px); max-height: 72%; }
+.group-table .table-seats { position: absolute; inset: 0; display: block; }
+.group-table .player-seat { width: clamp(56px, 8vw, 96px); padding: 3px; border: 1px solid rgba(194, 216, 184, .2); border-radius: 8px; background: rgba(25, 51, 40, .94); }
+.group-table .player-seat.active { border-color: var(--green); background: #294a36; box-shadow: 0 0 12px rgba(182, 213, 156, .32); }
+.group-table .seat-details { align-items: center; gap: 2px; }
+.group-table .seat-name { padding: 2px 3px; border-radius: 7px; font-size: clamp(.5rem, .8vw, .75rem); }
+.group-table .seat-team { max-width: 100%; overflow: hidden; font-size: .55rem; line-height: 1; text-overflow: ellipsis; white-space: nowrap; }
+.group-table .seat-tags { flex-wrap: nowrap; gap: 2px; }
+.group-table .seat-tag { padding: 2px; font-size: .55rem; line-height: 1; }
+.group-table .seat-status { display: none; }
+.group-table .seat-status.current { display: block; max-width: 100%; overflow: hidden; font-size: .52rem; text-overflow: ellipsis; white-space: nowrap; }
+.group-table .current-trick-cards { display: flex; align-self: center; width: max-content; max-width: 100%; gap: 5px; overflow-x: auto; margin: 5px 0 0; padding: 0 2px 5px; list-style: none; scrollbar-width: thin; }
+.group-table .current-trick-cards li { flex: 0 0 42px; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+.group-table .current-trick-cards li > span { width: 100%; overflow: hidden; color: #cbd6c8; font-size: .55rem; text-overflow: ellipsis; white-space: nowrap; }
+.group-table .current-trick-card { width: 30px; height: 42px; flex: 0 0 30px; }
+.group-table .current-trick-card strong, .group-table .current-trick-card span { font-size: .75rem; }
+.group-table .current-trick-card .deck-tag { font-size: .45rem; }
+.group-table .current-trick-card.winning { transform: none; }
 .seat-status { color: var(--muted); font-size: .6875rem; }
 .seat-status.current { color: var(--green); font-weight: 700; }
 .table-seats:focus-visible, .room-player-list:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
@@ -402,16 +425,16 @@ input, select, .player-input, .team-name-row input { font-size: 1rem; }
 .room-player-row { min-width: 0; flex-wrap: wrap; }
 .room-player-row > span:nth-child(2) { min-width: 70px; overflow-wrap: anywhere; }
 @media (max-width: 600px) {
-  .felt-table.group-table { padding: 8px; }
-  .group-table .table-seats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 2px; max-height: min(400px, 46svh); }
-  .group-table .player-seat { display: flex; flex-direction: column; padding: 8px 6px; gap: 6px; }
-  .group-table .seat-details { align-items: center; }
-  .group-table .seat-name { font-size: .8125rem; text-align: center; }
-  .group-table .seat-tags { justify-content: center; }
+  .felt-table.group-table { height: clamp(360px, 44svh, 390px); min-height: 360px; }
+  .group-table .player-seat { width: 56px; padding: 2px; gap: 2px; }
+  .group-table .seat-name { font-size: .56rem; }
+  .group-table .seat-team, .group-table .seat-tag { font-size: .5rem; }
+  .group-table .table-center { width: 58%; }
+  .group-table .current-trick-cards li { flex-basis: 38px; }
+  .group-table .current-trick-cards li > span { font-size: .5rem; }
   .group-table-heading { align-items: flex-start; }
   .group-table-heading strong { font-size: .9375rem; }
   .group-table-heading span { font-size: .75rem; }
-  .group-table .seat-card-slot, .group-table .played-card { width: 52px; height: 70px; }
   .room-player-list.large-lobby { grid-template-columns: 1fr; max-height: 40svh; }
 }
 
@@ -486,7 +509,8 @@ dialog.rename-dialog::backdrop { background: rgba(5, 10, 8, .76); }
 .round-history-scroll { overflow-x: auto; margin-top: 12px; }
 .round-scores .round-history-table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
 .round-scores .round-history-table th, .round-scores .round-history-table td { text-align: left; padding: 12px; min-width: 125px; white-space: normal; border-bottom: 1px solid var(--line); }
-.round-scores .round-history-table th:first-child { min-width: 90px; position: sticky; left: 0; z-index: 1; background: #1b2422; }
+.round-scores .round-history-table thead th:first-child,
+.round-scores .round-history-table tbody td:first-child { min-width: 90px; position: sticky; left: 0; z-index: 1; background: #1b2422; }
 .round-history-table td > span, .round-history-table small { display: block; margin-top: 4px; }
 .round-history-table td > span { white-space: nowrap; }
 .round-history-table strong { font-size: 1.1rem; }
@@ -517,7 +541,8 @@ dialog.rename-dialog::backdrop { background: rgba(5, 10, 8, .76); }
   .round-history-dialog, .round-card-dialog, .round-history-hint { display: none !important; }
   .round-history-scroll { overflow: visible; }
   .round-scores .round-history-table th, .round-scores .round-history-table td { min-width: 0; padding: 6px 3px; font-size: 9pt; }
-  .round-scores .round-history-table th:first-child { position: static; min-width: 0; background: white; }
+  .round-scores .round-history-table thead th:first-child,
+  .round-scores .round-history-table tbody td:first-child { position: static; min-width: 0; background: white; }
   .round-history-table .round-gain, .round-history-table .round-loss { color: black; }
 }
 
@@ -550,7 +575,7 @@ dialog.rename-dialog::backdrop { background: rgba(5, 10, 8, .76); }
 .hand-cards .empty-hand { grid-column: 1 / -1; }
 .bid-select { font-size: 1.125rem; font-weight: 800; }
 .score-row .bid-value, .seat-tags .bid-value { font-size: 1.125rem; font-weight: 800; color: var(--ink); }
-.group-table .table-seats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.group-table .seat-tags .bid-value { font-size: .55rem; }
 
 .team-player-swap { flex: 1 0 100%; width: 100%; min-width: 0; min-height: 44px; padding: 8px; border: 1px solid #435149; border-radius: 5px; background: #151e1b; color: var(--ink); font: inherit; }
 .team-player-swap:disabled { opacity: .5; }
@@ -624,8 +649,7 @@ dialog.rename-dialog::backdrop { background: rgba(5, 10, 8, .76); }
   }
   .felt-table:not(.group-table) .player-seat.active { border-color: var(--green); background: #294a36; box-shadow: inset 3px 0 var(--green); }
   .felt-table:not(.group-table) .seat-name { font-size: .8125rem; text-align: center; }
-  .felt-table:not(.group-table) .seat-tags .bid-value,
-  .group-table .seat-tags .bid-value { font-size: .875rem; }
+  .felt-table:not(.group-table) .seat-tags .bid-value { font-size: .875rem; }
   .felt-table:not(.group-table) .seat-card-slot,
   .felt-table:not(.group-table) .played-card { width: 52px; height: 70px; }
   .felt-table:not(.group-table) .table-seats > .player-seat:nth-child(3):last-child {
@@ -633,22 +657,6 @@ dialog.rename-dialog::backdrop { background: rgba(5, 10, 8, .76); }
     width: calc(50% - 3px);
     justify-self: center;
   }
-  .group-table .table-seats { grid-template-columns: minmax(0, 1fr); max-height: min(60svh, 440px); }
-  .group-table .player-seat {
-    display: grid;
-    grid-row: auto !important;
-    grid-column: auto !important;
-    grid-template-columns: minmax(0, 1fr) 44px;
-    flex-direction: initial;
-    align-items: center;
-    padding: 7px 10px;
-    gap: 8px;
-  }
-  .group-table .seat-details { align-items: flex-start; }
-  .group-table .seat-name { text-align: left; }
-  .group-table .seat-tags { justify-content: flex-start; }
-  .group-table .seat-card-slot,
-  .group-table .played-card { width: 44px; height: 62px; }
   .scorecard-heading { padding-left: 12px; }
   .final-scorecard { margin: 12px auto 24px; padding: 20px 14px; }
   .scorecard-heading h1 { font-size: clamp(1.875rem, 8vw, 3rem); }
@@ -673,5 +681,4 @@ dialog.rename-dialog::backdrop { background: rgba(5, 10, 8, .76); }
   .four-player-table .player-seat.active { border-color: var(--green); background: #294a36; box-shadow: inset 3px 0 var(--green); }
   .four-player-table .seat-name { font-size: .8125rem; text-align: center; }
   .four-player-table .seat-card-slot, .four-player-table .played-card { width: 52px; height: 70px; }
-  .group-table .table-seats { max-height: min(52svh, 460px); }
 }

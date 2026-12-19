@@ -1,5 +1,5 @@
-import { randomBytes, randomInt } from "node:crypto";
-import { canComebackBid, getMaxBidForPlayer, renameGamePlayer } from "../src/gameLogic.js";
+import { randomBytes } from "node:crypto";
+import { renameGamePlayer } from "../src/gameLogic.js";
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const SUITS = ["♣", "♦", "♥", "♠"];
@@ -133,6 +133,8 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
     const playerCount = Number(settings.playerCount);
     const deckCount = Number(settings.deckCount);
     const startingCards = Number(settings.startingCards);
+    const blindBidFromCards = Number(settings.blindBidFromCards ?? startingCards);
+    const blindBidThroughCards = Number(settings.blindBidThroughCards ?? Math.floor((52 * deckCount) / playerCount));
     const maxCards = Math.floor((52 * deckCount) / playerCount);
     const hostName = safeName(message.hostName);
     const teamNames = Array.isArray(settings.teamNames)
@@ -145,6 +147,11 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
     if (!Number.isInteger(deckCount) || deckCount < 1 || deckCount > 6 ||
         !Number.isInteger(startingCards) || startingCards < 1 || startingCards > maxCards) {
       return fail(socket, "Those card settings cannot be dealt to every player.");
+    }
+    if (!Number.isInteger(blindBidFromCards) || !Number.isInteger(blindBidThroughCards) ||
+        blindBidFromCards < startingCards || blindBidFromCards > blindBidThroughCards ||
+        blindBidThroughCards > maxCards) {
+      return fail(socket, "Choose a valid card range for blind bids.");
     }
     if (teamNames.length !== 0 && teamNames.length !== 2) {
       return fail(socket, "Use either individual scoring or two teams.");
@@ -162,8 +169,7 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
       spectators: [],
       settings: {
         playerCount, deckCount, startingCards, teamNames,
-        blindNilEnabled: Boolean(settings.blindNilEnabled),
-        comebackBidEnabled: Boolean(settings.comebackBidEnabled),
+        blindBidFromCards, blindBidThroughCards,
         bidHelpEnabled: Boolean(settings.bidHelpEnabled)
       },
       status: "lobby",
@@ -217,34 +223,27 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
         (action.type === "playCard" && room.game.phase !== "playing")) {
       return fail(socket, "That action is not available in this phase.");
     }
+    const minimumBid = 1;
     if (action.type === "bid" &&
-        (!Number.isInteger(action.bid) || action.bid < 0 || action.bid > room.game.roundCards)) {
+        (!Number.isInteger(action.bid) || action.bid < minimumBid || action.bid > room.game.roundCards)) {
       return fail(socket, "Choose a valid bid.");
     }
-    if (action.type === "bid" && action.comebackBid) {
-      return fail(socket, "Use the random Comeback Bid option to receive its bid.");
+    if (action.type === "bid" && action.blindBid !== undefined && typeof action.blindBid !== "boolean") {
+      return fail(socket, "Choose a valid bid type.");
+    }
+    if (action.type === "bid" && action.blindBid && action.bid < 1) {
+      return fail(socket, "A blind bid must be at least one set.");
+    }
+    if (action.type === "bid" && action.blindBid &&
+        (room.game.roundCards < room.settings.blindBidFromCards ||
+         room.game.roundCards > room.settings.blindBidThroughCards)) {
+      return fail(socket, "Blind bids are not available in this round.");
     }
     if (action.type === "bid" && room.game.teams?.length) {
-      const teamIndex = room.game.players[connection.seatIndex]?.teamIndex;
-      const existingTeamBid = room.game.players.reduce((total, player, index) =>
-        index !== connection.seatIndex && player.teamIndex === teamIndex
-          ? total + (player.bid || 0)
-          : total, 0
-      );
-      if (existingTeamBid + action.bid > room.game.roundCards) {
-        return fail(socket, `Your team's total bid cannot exceed ${room.game.roundCards} sets.`);
+      const team = room.game.teams[room.game.players[connection.seatIndex]?.teamIndex];
+      if (team?.bid !== null && team?.bid !== undefined) {
+        return fail(socket, "Your team has already placed its bid.");
       }
-    }
-    if (action.type === "bid" && action.blindNil) {
-      const player = room.game.players[connection.seatIndex];
-      if (!room.settings.blindNilEnabled || action.bid !== 0 || !player) {
-        return fail(socket, "Blind Nil is disabled or the bid is invalid for this game.");
-      }
-      const eligible = room.game.teams?.length
-        ? room.game.teams.some((other, index) => index !== player.teamIndex && other.score - room.game.teams[player.teamIndex].score >= 200) &&
-          !room.game.players.some((member) => member.teamIndex === player.teamIndex && member.blindNil)
-        : room.game.players.some((other, index) => index !== connection.seatIndex && other.score - player.score >= 200);
-      if (!eligible) return fail(socket, "Blind Nil requires your team or player to trail by 200 points or more.");
     }
     if (action.type === "playCard" &&
         (typeof action.cardId !== "string" || action.cardId.length > 100)) {
@@ -254,33 +253,6 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
       type: "playerAction",
       playerIndex: connection.seatIndex,
       action
-    });
-  }
-
-  function handleComebackBid(socket) {
-    const connection = connections.get(socket);
-    const room = connection && rooms.get(connection.code);
-    if (!room?.game || !connection || connection.spectator) {
-      return fail(socket, "That action is not available.");
-    }
-    if (!room.settings.comebackBidEnabled || !room.game.comebackBidEnabled) {
-      return fail(socket, "Comeback Bid is disabled for this game.");
-    }
-    if (room.game.phase !== "bidding" || connection.seatIndex !== room.game.bidIndex) {
-      return fail(socket, "It is not your bidding turn.");
-    }
-    if (room.host?.readyState !== 1) {
-      return fail(socket, "The host is reconnecting. Try again when they return.");
-    }
-    if (!canComebackBid(room.game, connection.seatIndex)) {
-      return fail(socket, "Comeback Bid requires a 200-point deficit and room for a valid random bid.");
-    }
-    const maximumBid = getMaxBidForPlayer(room.game, connection.seatIndex);
-    const bid = randomInt(1, maximumBid - 1);
-    send(room.host, {
-      type: "playerAction",
-      playerIndex: connection.seatIndex,
-      action: { type: "bid", bid, comebackBid: true }
     });
   }
 
@@ -386,7 +358,6 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
       case "joinRoom": return handleJoin(socket, message);
       case "resumeRoom": return handleResume(socket, message);
       case "action": return handleAction(socket, message);
-      case "requestComebackBid": return handleComebackBid(socket);
       case "swapTeams": return handleSwapTeams(socket, message);
       case "rematch": return handleRematch(socket);
       case "startDraw": return handleStartDraw(socket);

@@ -7,7 +7,7 @@ function game() {
   return completeRound({ phase: "trickComplete", roundIndex: 1, roundCards: 4, firstPlayer: 0, teams: [],
     players: [
       { name: "Same", score: -30, bags: 0, bid: 2, tricks: 4, hand: [{ id: "PRIVATE-CARD" }] },
-      { name: "Same", score: 0, bags: 4, bid: 1, tricks: 0, hand: [] }
+      { name: "Same", score: 0, bags: 4, bid: 1, tricks: 0, blindBid: true, hand: [] }
     ], trickHistory: [{ winnerIndex: 0, winnerName: "Same", cards: [{ playerIndex: 0, playerName: "Same", card: {} }, { playerIndex: 1, playerName: "Same", card: {} }] }]
   });
 }
@@ -67,19 +67,22 @@ test("team renaming updates members without changing team history or totals", ()
 });
 
 
-test("scorecards cover empty games, unique winners, team members and legacy history", () => {
+test("scorecards cover empty games, unique winners, team members and blind bid history", () => {
   const empty = { teams: [], players: [{ name: "A", score: 0, bags: 0 }], scoreHistory: [] };
   assert.match(scorecardSvg(empty), /NO SCORES YET/);
   assert.match(scorecardText(empty), /No recorded rounds/);
   const winner = { ...empty, players: [{ name: "A very long winning player name that wraps", score: 10, bags: 0 }] };
   assert.match(scorecardSvg(winner), /WINNER/);
   const legacy = { ...winner, scoreHistory: [{ roundNumber: 1, cards: 1, entries: [
-    { name: "A", bid: 0, blindNil: true, points: 200, score: 200 },
+    { name: "A", bid: 3, blindBid: true, points: 60, score: 60 },
     { name: "B", bid: 0, points: 0, score: 0, bags: 2 },
-    { name: "C", bid: 1, blindNil: true, points: 10, score: 10, bagsAdded: 5, bagsRemoved: 5, bags: 0 }
+    { name: "C", bid: 1, points: 10, score: 10, bagsAdded: 5, bagsRemoved: 5, bags: 0 }
   ] }] };
-  assert.match(scorecardText(legacy), /Blind Nil/);
+  assert.match(scorecardText(legacy), /bid 3 \(blind\)/);
+  assert.match(scorecardText(legacy), /no additional bid/);
   assert.match(scorecardText(legacy), /5 penalized/);
+  assert.doesNotMatch(scorecardText(legacy), /Nil/);
+  assert.match(scorecardSvg(legacy), /3 \(blind\)/);
   assert.match(scorecardSvg(legacy), /1 card/);
 });
 

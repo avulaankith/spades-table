@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   canPlay,
-  canComebackBid,
   completeRound,
   computerAction,
   createTrickHistoryEntry,
@@ -10,7 +9,6 @@ import {
   getScoreEntries,
   getBidHelp,
   getMaxBidForPlayer,
-  getRandomComebackBid,
   scoreIndividualRound,
   scoreTeamRound,
   winningPlayer
@@ -25,12 +23,12 @@ test("computer takeover follows suit and only acts on its own turn", () => {
   assert.equal(game.players[0].hand.length, 2);
 });
 
-test("computer bids respect the remaining team allowance", () => {
+test("computer bids use the team's full combined allowance", () => {
   const game = { phase: "bidding", bidIndex: 1, roundCards: 3, teams: [{}], players: [
     { teamIndex: 0, bid: 2, hand: [] },
     { teamIndex: 0, bid: null, hand: [{ suit: "♠", value: 12 }, { suit: "♠", value: 10 }] }
   ] };
-  assert.deepEqual(computerAction(game, 1), { type: "bid", bid: 1 });
+  assert.deepEqual(computerAction(game, 1), { type: "bid", bid: 2 });
 });
 
 test("round history captures score changes and bags once per completed round", () => {
@@ -40,7 +38,7 @@ test("round history captures score changes and bags once per completed round", (
   };
   const first = completeRound(game);
   assert.deepEqual(first.scoreHistory, [{ roundNumber: 1, cards: 4, entries: [{
-    name: "A", previousScore: -30, points: 20, score: -10, bid: 2, tricks: 4, blindNil: false,
+    name: "A", previousScore: -30, points: 20, score: -10, bid: 2, tricks: 4, blindBid: false,
     bagsAdded: 2, bagsRemoved: 0, bags: 2
   }] }]);
   assert.equal(completeRound(first), first);
@@ -50,7 +48,7 @@ test("round history captures score changes and bags once per completed round", (
   assert.equal(next.scoreHistory.length, 2);
   assert.deepEqual(next.scoreHistory[0], first.scoreHistory[0]);
   assert.deepEqual(next.scoreHistory[1].entries[0], {
-    name: "A", previousScore: -10, points: -30, score: -40, bid: 2, tricks: 5, blindNil: false,
+    name: "A", previousScore: -10, points: -30, score: -40, bid: 2, tricks: 5, blindBid: false,
     bagsAdded: 3, bagsRemoved: 5, bags: 0
   });
 });
@@ -63,31 +61,49 @@ test("team round history records shared totals and survives serialization", () =
       { name: "B", teamIndex: 0, bid: 0, tricks: 0 }]
   });
   assert.deepEqual(JSON.parse(JSON.stringify(result)).scoreHistory[0].entries, [{
-    name: "Team", previousScore: 10, points: -40, score: -30, bid: 1, tricks: 2, blindNil: false,
+    name: "Team", previousScore: 10, points: -40, score: -30, bid: 1, tricks: 2, blindBid: false,
     bagsAdded: 1, bagsRemoved: 5, bags: 0
   }]);
 });
 
-test("round history records Blind Nil bids and team totals", () => {
+test("round history records blind bids and team totals", () => {
   const individual = completeRound({
     phase: "trickComplete", roundIndex: 1, roundCards: 2, teams: [],
-    players: [{ name: "Nil", score: 0, bags: 0, bid: 0, blindNil: true, tricks: 0 }]
+    players: [{ name: "Player", score: 0, bags: 0, bid: 1, blindBid: true, tricks: 1 }]
   });
-  assert.equal(individual.scoreHistory[0].entries[0].bid, 0);
-  assert.equal(individual.scoreHistory[0].entries[0].blindNil, true);
+  assert.equal(individual.scoreHistory[0].entries[0].bid, 1);
+  assert.equal(individual.scoreHistory[0].entries[0].blindBid, true);
+  assert.equal(individual.players[0].score, 20);
 
   const team = completeRound({
     phase: "trickComplete", roundIndex: 1, roundCards: 2,
     teams: [{ name: "Team", score: 0, bags: 0 }],
     players: [
-      { name: "A", teamIndex: 0, bid: 2, tricks: 1 },
-      { name: "B", teamIndex: 0, bid: 0, blindNil: true, tricks: 0 }
+      { name: "A", teamIndex: 0, bid: 1, tricks: 1 },
+      { name: "B", teamIndex: 0, bid: 1, blindBid: true, tricks: 1 }
     ]
   });
   assert.deepEqual(
-    (({ bid, tricks, blindNil }) => ({ bid, tricks, blindNil }))(team.scoreHistory[0].entries[0]),
-    { bid: 2, tricks: 1, blindNil: true }
+    (({ bid, tricks, blindBid }) => ({ bid, tricks, blindBid }))(team.scoreHistory[0].entries[0]),
+    { bid: 2, tricks: 2, blindBid: true }
   );
+  assert.equal(team.teams[0].score, 40);
+});
+
+test("one blind team contract doubles once and is recorded as a single bid", () => {
+  const game = {
+    phase: "trickComplete", roundIndex: 1, roundCards: 2,
+    teams: [{ name: "Team", score: 0, bags: 0, bid: 2, blindBid: true, setsWon: 0 }],
+    players: [
+      { name: "A", teamIndex: 0, bid: null, tricks: 1 },
+      { name: "B", teamIndex: 0, bid: null, tricks: 1 }
+    ]
+  };
+  const completed = completeRound(game);
+  assert.equal(completed.teams[0].score, 40);
+  assert.deepEqual(completed.scoreHistory[0].entries.map(({ bid, blindBid }) => ({ bid, blindBid })), [
+    { bid: 2, blindBid: true }
+  ]);
 });
 
 test("individual bags carry forward without adding points to negative or positive scores", () => {
@@ -139,8 +155,8 @@ test("individual overtricks trigger a 50-point penalty at five bags", () => {
 });
 
 test("bag penalties consume each group of five and carry only the remainder", () => {
-  for (const [tricks, points, bags] of [[5, -50, 0], [7, -50, 2], [12, -100, 2]]) {
-    const [player] = scoreIndividualRound([{ name: "Nil", score: 0, bags: 0, bid: 0, tricks }]);
+  for (const [tricks, points, bags] of [[6, -50, 0], [8, -50, 2], [13, -100, 2]]) {
+    const [player] = scoreIndividualRound([{ name: "Player", score: -10, bags: 0, bid: 1, tricks }]);
     assert.equal(player.score, points);
     assert.equal(player.bags, bags);
     const [next] = scoreIndividualRound([{ ...player, bid: 1, tricks: 1 }]);
@@ -149,7 +165,7 @@ test("bag penalties consume each group of five and carry only the remainder", ()
   }
 });
 
-test("team penalties consume bags once, including bags from nil players", () => {
+test("team penalties consume bags once, including tricks from teammates with no additional bid", () => {
   const players = [{ name: "A", teamIndex: 0, bid: 1, tricks: 4 }, { name: "B", teamIndex: 0, bid: 0, tricks: 5 }];
   const first = scoreTeamRound(players, [{ name: "Team", score: 100, bags: 4 }]);
   assert.equal(first.teams[0].score, 10);
@@ -172,10 +188,10 @@ test("legacy cumulative bags normalize without repeating a paid penalty", () => 
   assert.equal(player.bags, 1);
 });
 
-test("team bags are shared and regular nil adds no bonus", () => {
+test("team bags are shared and teammates without an additional bid score no separate bonus", () => {
   const result = scoreTeamRound([
     { name: "Bidder", teamIndex: 0, bid: 1, tricks: 2 },
-    { name: "Nil", teamIndex: 0, bid: 0, tricks: 0 }
+    { name: "Teammate", teamIndex: 0, bid: 0, tricks: 0 }
   ], [{ name: "Team", score: 0, bags: 4 }]);
 
   assert.equal(result.teams[0].score, -40);
@@ -185,87 +201,42 @@ test("team bags are shared and regular nil adds no bonus", () => {
 test("zero-bid teammates contribute tricks toward the shared contract", () => {
   const result = scoreTeamRound([
     { name: "Bidder", teamIndex: 0, bid: 3, tricks: 2 },
-    { name: "Nil", teamIndex: 0, bid: 0, tricks: 1 }
+    { name: "Teammate", teamIndex: 0, bid: 0, tricks: 1 }
   ], [{ name: "Team", score: 0, bags: 0 }]);
 
   assert.equal(result.teams[0].score, 30);
   assert.equal(result.teams[0].bags, 0);
 });
 
-test("nil tricks count toward the cumulative five-bag penalty", () => {
+test("tricks from a teammate without an additional bid count toward the five-bag penalty", () => {
   const result = scoreTeamRound([
     { name: "Bidder", teamIndex: 0, bid: 1, tricks: 1 },
-    { name: "Nil", teamIndex: 0, bid: 0, tricks: 1 }
+    { name: "Teammate", teamIndex: 0, bid: 0, tricks: 1 }
   ], [{ name: "Team", score: 0, bags: 4 }]);
 
   assert.equal(result.teams[0].score, -40);
   assert.equal(result.teams[0].bags, 0);
 });
 
-test("blind nil is worth plus or minus 200 points", () => {
-  const players = [
-    { name: "Bidder", teamIndex: 0, bid: 1, tricks: 1 },
-    { name: "Nil", teamIndex: 0, bid: 0, blindNil: true, tricks: 0 }
-  ];
-  const made = scoreTeamRound(players, [{ name: "Team", score: 0, bags: 0 }]);
-  const failed = scoreTeamRound(
-    players.map((player) => player.name === "Nil" ? { ...player, tricks: 1 } : player),
-    [{ name: "Team", score: 0, bags: 0 }]
-  );
-
-  assert.equal(made.teams[0].score, 210);
-  assert.equal(failed.teams[0].score, -190);
-  assert.equal(failed.teams[0].bags, 1);
-});
-
-test("comeback bids require a 200-point lead gap and draw only from 1 to max bid minus 2", () => {
-  const game = {
-    phase: "bidding",
-    roundCards: 6,
-    comebackBidEnabled: true,
-    teams: [],
-    players: [
-      { score: 200, teamIndex: null, bid: null },
-      { score: 0, teamIndex: null, bid: null }
-    ]
-  };
-  assert.equal(canComebackBid(game, 1), true);
-  assert.equal(getRandomComebackBid(game, 1, () => 0), 1);
-  assert.equal(getRandomComebackBid(game, 1, () => 0.999999), 4);
-  assert.equal(canComebackBid({ ...game, players: [{ score: 199 }, { score: 0 }] }, 1), false);
-  assert.equal(canComebackBid({ ...game, roundCards: 2 }, 1), false);
-
-  const teamGame = {
-    ...game,
-    teams: [{ score: 200 }, { score: 0 }],
-    players: [
-      { teamIndex: 0, bid: null },
-      { teamIndex: 1, bid: null },
-      { teamIndex: 1, bid: null, comebackBid: true }
-    ]
-  };
-  assert.equal(canComebackBid(teamGame, 1), false);
-});
-
-test("a successful comeback bid multiplies contract points, but failure keeps the normal penalty", () => {
+test("blind contracts double successful points, while failed contracts and bags score normally", () => {
   const success = scoreIndividualRound([
-    { name: "Player", score: 0, bags: 0, bid: 2, tricks: 2, comebackBid: true }
+    { name: "Player", score: 0, bags: 0, bid: 2, tricks: 2, blindBid: true }
   ])[0];
   const failure = scoreIndividualRound([
-    { name: "Player", score: 0, bags: 0, bid: 2, tricks: 1, comebackBid: true }
+    { name: "Player", score: 0, bags: 0, bid: 2, tricks: 1, blindBid: true }
   ])[0];
-  assert.equal(success.roundPoints, 30);
+  assert.equal(success.roundPoints, 40);
   assert.equal(failure.roundPoints, -20);
 
   const teamSuccess = scoreTeamRound([
-    { teamIndex: 0, bid: 1, tricks: 1, comebackBid: true },
+    { teamIndex: 0, bid: 1, tricks: 1, blindBid: true },
     { teamIndex: 0, bid: 1, tricks: 1 }
   ], [{ name: "Team", score: 0, bags: 0 }]);
   const teamFailure = scoreTeamRound([
-    { teamIndex: 0, bid: 1, tricks: 1, comebackBid: true },
+    { teamIndex: 0, bid: 1, tricks: 1, blindBid: true },
     { teamIndex: 0, bid: 1, tricks: 0 }
   ], [{ name: "Team", score: 0, bags: 0 }]);
-  assert.equal(teamSuccess.teams[0].score, 30);
+  assert.equal(teamSuccess.teams[0].score, 40);
   assert.equal(teamFailure.teams[0].score, -20);
 });
 
@@ -289,7 +260,7 @@ test("live team score stays at the completed score until the round ends", () => 
     teams: [{ name: "Team", score: 20, bags: 4 }],
     players: [
       { name: "Bidder", teamIndex: 0, bid: 1, tricks: 2 },
-      { name: "Nil", teamIndex: 0, bid: 0, tricks: 0 }
+      { name: "No additional bid", teamIndex: 0, bid: 0, tricks: 0 }
     ]
   });
 
@@ -358,7 +329,7 @@ test("optional bid tips explain score targets and how to set a team contract", (
     ]
   };
   const biddingTips = getBidHelp(game, 2);
-  assert.match(biddingTips[0], /made bid of 1 more set to tie, or 2 to lead/);
+  assert.match(biddingTips[0], /made bid of 2 more sets to tie, or 3 to lead/);
 
   const playingTips = getBidHelp({
     ...game,
@@ -434,10 +405,10 @@ test("played-card viewer includes completed and in-progress sets without duplica
   assert.equal(completed[1].inProgress, false);
 });
 
-test("team bids share a cap equal to the cards dealt while Nil leaves the cap untouched", () => {
+test("each team submits one bid up to the number of cards dealt", () => {
   const game = {
     roundCards: 4,
-    teams: [{ name: "A" }, { name: "B" }],
+    teams: [{ name: "A", bid: null }, { name: "B", bid: null }],
     players: [
       { teamIndex: 0, bid: 2 },
       { teamIndex: 0, bid: null },
@@ -445,8 +416,6 @@ test("team bids share a cap equal to the cards dealt while Nil leaves the cap un
     ]
   };
 
-  assert.equal(getMaxBidForPlayer(game, 1), 2);
-  game.players[0].bid = 0;
   assert.equal(getMaxBidForPlayer(game, 1), 4);
   assert.equal(getMaxBidForPlayer({ ...game, teams: [] }, 1), 4);
 });
@@ -461,54 +430,13 @@ test("players must follow the led suit when possible, but may play any suit othe
 });
 
 
-test("regular nil scores zero and counts won tricks only as bags", () => {
-  for (const tricks of [0, 1, 4]) {
-    const [player] = scoreIndividualRound([{ name: "Nil", score: 20, bags: 0, bid: 0, tricks }]);
-    assert.equal(player.score, 20);
-    assert.equal(player.roundPoints, 0);
-    assert.equal(player.bags, tricks);
-  }
-});
-
-test("individual nil bags apply each five-bag penalty only once", () => {
-  const [first] = scoreIndividualRound([{ name: "Nil", score: 100, bags: 4, bid: 0, tricks: 1 }]);
-  assert.equal(first.score, 50);
-  assert.equal(first.bags, 0);
-  const [second] = scoreIndividualRound([{ ...first, tricks: 1 }]);
-  assert.equal(second.score, 50);
-  assert.equal(second.bags, 1);
-  const [third] = scoreIndividualRound([{ ...second, tricks: 9 }]);
-  assert.equal(third.score, -50);
-  assert.equal(third.bags, 0);
-});
-
-test("an all-nil team earns no points for tricks and shares their bags", () => {
+test("a team may have no additional bid and still counts its tricks as bags", () => {
   const result = scoreTeamRound([
     { name: "A", teamIndex: 0, bid: 0, tricks: 2 },
     { name: "B", teamIndex: 0, bid: 0, tricks: 1 }
   ], [{ name: "Team", score: 40, bags: 0 }]);
   assert.equal(result.teams[0].score, 40);
   assert.equal(result.teams[0].bags, 3);
-});
-
-test("regular nil and blind nil keep separate scoring rules on the same team", () => {
-  const result = scoreTeamRound([
-    { name: "Regular Nil", teamIndex: 0, bid: 0, tricks: 1 },
-    { name: "Blind Nil", teamIndex: 0, bid: 0, blindNil: true, tricks: 0 }
-  ], [{ name: "Team", score: 0, bags: 0 }]);
-  assert.equal(result.teams[0].score, 200);
-  assert.equal(result.teams[0].bags, 1);
-});
-
-test("nil bags show during play but their penalty applies only after scoring", () => {
-  const player = { name: "Nil", score: 80, bags: 4, bid: 0, tricks: 1 };
-  const game = { phase: "playing", turn: 0, teams: [], players: [player] };
-  const [live] = getScoreEntries(game);
-  assert.equal(live.bags, 5);
-  assert.equal(live.liveScore, 80);
-  const [completed] = getScoreEntries({ ...game, phase: "roundEnd", players: scoreIndividualRound([player]) });
-  assert.equal(completed.bags, 0);
-  assert.equal(completed.liveScore, 30);
 });
 
 test("team members cover each other's bids and share just one bag penalty", () => {
