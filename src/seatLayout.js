@@ -6,9 +6,9 @@ export function getSquareSeatPosition(index, columns = 4) {
 
 export function getTableSeatLayout(count) {
   if (count >= 12) return { width: 940, height: 820 };
-  if (count >= 8) return { width: 760, height: 620 };
+  if (count >= 8) return { width: 760, height: 720 };
   if (count >= 6) return { width: 640, height: 540 };
-  return { width: 420, height: 460 };
+  return { width: 420, height: 540 };
 }
 export function getTableSeatPosition(index, count) {
   const angle = 2 * Math.PI * index / count - Math.PI / 2;

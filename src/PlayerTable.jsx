@@ -20,20 +20,27 @@ export default function PlayerTable({ game, room }) {
   };
   return <div className="table-and-cards">
     <section className="seating-area" aria-label="Table seating">
-      <div className="seating-toolbar"><span>Clockwise turns · Alternating teams{game.teams.length ? '' : ' when enabled'}</span>
+      <div className="seating-toolbar"><span>Clockwise turns{game.teams.length ? ' · Alternating teams' : ''}</span>
         {player && <button type="button" className="text-button" onClick={focusTurn}>Show {player.name}’s seat</button>}
       </div>
-      <p className="seating-scroll-note">On smaller screens, scroll the table to see every seat. Played cards also have their own tray.</p>
+      <p className="seating-scroll-note">On smaller screens, scroll the table to see every seat. Cards are placed in the middle of the felt.</p>
       <div ref={viewport} className="table-seat-viewport" tabIndex={0} role="region" aria-label="Scrollable felt table">
-        <div className="restored-felt-table" style={{ '--table-width': `${layout.width}px`, '--table-height': `${layout.height}px` }}>
-          <div className="felt-center-label">
-            <span className="felt-mark">♠</span>
-            <strong>{player ? `${player.name} ${bidding ? 'is bidding' : 'to play'}` : status?.playerName ? `${status.playerName} wins` : 'Round complete'}</strong>
-            {game.teams[player?.teamIndex] && <span>{game.teams[player.teamIndex].name}</span>}
-            {status && <><span>{status.leadSuit ? `Running suit ${status.leadSuit}` : 'Lead any suit'}</span>
-              {status.card && <span>High {status.card.rank}{status.card.suit} · {status.playerName}{status.teamName ? ` · ${status.teamName}` : ''}</span>}
-              <small>{game.trick.length} / {game.players.length} cards played</small></>}
-          </div>
+        <div className="restored-felt-table" style={{ '--table-width': `${layout.width}px`, '--table-height': `${layout.height}px`, '--trick-columns': game.players.length <= 4 ? 2 : game.players.length <= 6 ? 3 : 4 }}>
+          <section className="tabletop-trick" aria-label="Cards played on the table">
+            <header><strong>{player ? `${player.name} ${bidding ? 'is bidding' : 'to play'}` : status?.playerName ? `${status.playerName} wins` : 'Round complete'}</strong>
+              <span>{bidding ? 'Place your bids' : `${game.trick.length} / ${game.players.length} cards played`}</span></header>
+            {game.trick.length ? <ol>{game.trick.map(({playerIndex,card}, order) => {
+              const owner=game.players[playerIndex], team=game.teams[owner.teamIndex], high=status?.playerIndex===playerIndex;
+              return <li key={`${playerIndex}-${card.id}`} className={high ? 'tabletop-high-card' : ''}>
+                <span className="tabletop-owner" title={owner.name}>{order + 1}. {owner.name}</span>
+                {team && <small title={team.name} className={`team-${owner.teamIndex}`}>{team.name}</small>}
+                <div className={`tile-played-card${['♥','♦'].includes(card.suit) ? ' red' : ''}`} aria-label={`${owner.name} played ${card.rank} of ${suitNames[card.suit]}${game.deckCount > 1 ? `, deck ${card.deck + 1}` : ''}`}>
+                  <strong>{card.rank}</strong><span>{card.suit}</span>{game.deckCount>1 && <small>#{card.deck+1}</small>}
+                </div>
+                {high && <small className="tile-high-label">High card</small>}
+              </li>;
+            })}</ol> : <div className="tabletop-empty"><span aria-hidden="true">♠</span><p>{bidding ? 'Cards will be played here' : `${player?.name ?? 'The winner'} leads the next trick`}</p></div>}
+          </section>
           {game.players.map((seat, index) => {
             const team = game.teams[seat.teamIndex], play = plays.get(index), contract = team ?? seat;
             const active = turn === index, high = status?.playerIndex === index;
@@ -51,19 +58,5 @@ export default function PlayerTable({ game, room }) {
         </div>
       </div>
     </section>
-    {!bidding && <section className="played-card-tray" aria-label="Cards played in order">
-      <header><h3>This trick’s cards</h3><span>{game.trick.length} / {game.players.length} played</span></header>
-      {game.trick.length ? <ol>{game.trick.map(({playerIndex,card}, order) => {
-        const owner=game.players[playerIndex], team=game.teams[owner.teamIndex], high=status?.playerIndex===playerIndex;
-        return <li key={`${playerIndex}-${card.id}`} className={high ? 'tray-high-card' : ''}>
-          <span className="tray-owner">{order + 1}. {owner.name}</span>
-          {team && <small className={`team-${owner.teamIndex}`}>{team.name}</small>}
-          <div className={`tile-played-card${['♥','♦'].includes(card.suit) ? ' red' : ''}`} aria-label={`${owner.name} played ${card.rank} of ${suitNames[card.suit]}${game.deckCount > 1 ? `, deck ${card.deck + 1}` : ''}`}>
-            <strong>{card.rank}</strong><span>{card.suit}</span>{game.deckCount>1 && <small>#{card.deck+1}</small>}
-          </div>
-          {high && <small className="tile-high-label">High card</small>}
-        </li>;
-      })}</ol> : <p>No cards played yet. {player?.name} leads the next trick.</p>}
-    </section>}
   </div>;
 }

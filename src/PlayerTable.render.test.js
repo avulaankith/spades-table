@@ -14,7 +14,7 @@ const {default:PlayerTable}=await import(`data:text/javascript;base64,${Buffer.f
 const render=game=>renderToStaticMarkup(createElement(PlayerTable,{game}));
 const table=()=>freshGame(Array.from({length:16},(_,i)=>`Player ${i+1}`),2,['North','South'],3);
 
-test('all 16 played cards are visible with their player and team around the felt table and in the card tray',()=>{
+test('all 16 played cards are visible with their player and team in the middle of the felt table',()=>{
   const game=table();game.phase='trickComplete';game.trick=game.players.map((p,i)=>({playerIndex:i,card:p.hand[0]}));
   const html=render(game);
   assert.equal((html.match(/<article /g)??[]).length,16);
@@ -26,7 +26,8 @@ test('partial tricks show only played cards and never expose an unplayed hand',(
   const game=table();game.phase='playing';game.trick=[{playerIndex:0,card:game.players[0].hand[0]}];
   const html=render(game);assert.equal((html.match(/class="tile-played-card/g)??[]).length,1);
   assert.equal((html.match(/<article /g)??[]).length,16);
-  assert.match(html,/restored-felt-table/);
+  assert.match(html,/restored-felt-table[^]*tabletop-trick[^]*tile-played-card[^]*table-seat-box/);
+  assert.doesNotMatch(html,/played-card-tray/);
   assert.doesNotMatch(html,/Player 2 played/);
 });
 test('new trick clears every old card, suit, winner, and team; first new play creates a fresh summary',()=>{

@@ -763,27 +763,28 @@ dialog.rename-dialog::backdrop { background: rgba(5, 10, 8, .76); }
 .table-seat-viewport { overflow: auto; max-height: 650px; border-radius: 12px; padding: 4px; scrollbar-width: thin; }
 .restored-felt-table { position: relative; width: max(100%, var(--table-width)); height: var(--table-height); border: 1px solid #607c64; border-radius: 46% / 38%; background: radial-gradient(ellipse at center, #294a3a 0%, #1d3b2e 57%, #192d25 100%); box-shadow: inset 0 0 0 9px #0c18133b, inset 0 0 40px #04110c80; }
 .restored-felt-table::before { content: ''; position: absolute; inset: 14px; border: 1px solid #b9d2b22b; border-radius: inherit; pointer-events: none; }
-.felt-center-label { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 48%; display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center; color: #d4e4cb; font-size: .9375rem; }
-.felt-center-label .felt-mark { font-size: 2rem; color: #b6d59c; }
-.felt-center-label small { color: #afc4ab; }
 .table-seat-box { position: absolute; transform: translate(-50%,-50%); width: 104px; height: 100px; padding: 6px 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: #152b21; border: 1px solid #779077; border-radius: 6px; color: #dfeada; text-align: center; font-size: .75rem; }
 .table-seat-box.active { border: 2px solid #c4e79d; box-shadow: 0 0 0 3px #b6d59c25; background: #304a31; z-index: 2; }
 .table-seat-box.high-card { border-color: #e9c978; }
 .table-seat-box > span, .table-seat-box small { font-size: .6875rem; line-height: 1.2; }
 .table-seat-name, .table-seat-team { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .table-seat-high { color: #ffe09b; font-weight: 700; }
-.played-card-tray { padding: 12px; border: 1px solid #43594b; border-radius: 8px; background: #15261f; }
-.played-card-tray > header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
-.played-card-tray h3 { margin: 0; font-size: .9375rem; }
-.played-card-tray > header > span, .played-card-tray > p { color: var(--muted); font-size: .8125rem; }
-.played-card-tray ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(85px,1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
-.played-card-tray li { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 4px; border: 1px solid #3d5143; border-radius: 5px; }
-.played-card-tray li.tray-high-card { border-color: #e9c978; background: #3d3d27; }
-.tray-owner { font-size: .75rem; text-align: center; overflow-wrap: anywhere; }
-.played-card-tray li > small { font-size: .6875rem; overflow-wrap: anywhere; text-align: center; }
+/* Cards sit directly on the felt, inside the clockwise perimeter seats. */
+.tabletop-trick { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc(100% - 260px); max-width: 440px; text-align: center; }
+.tabletop-trick > header { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; color: #e0ead8; font-size: .875rem; }
+.tabletop-trick > header > span { font-size: .6875rem; color: #b0c6b5; }
+.tabletop-trick ol { display: grid; grid-template-columns: repeat(var(--trick-columns), minmax(0, 1fr)); gap: 12px 8px; margin: 0; padding: 0; list-style: none; }
+.tabletop-trick li { position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.tabletop-owner, .tabletop-trick li > small { width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .625rem; line-height: 1.3; }
+.tabletop-owner { color: #e1e8dc; }
+.tabletop-trick .tile-played-card { width: 48px; height: 66px; box-shadow: 2px 4px 5px #0005; transform: rotate(-3deg); }
+.tabletop-trick li:nth-child(even) .tile-played-card { transform: rotate(3deg); }
+.tabletop-trick .tile-played-card strong, .tabletop-trick .tile-played-card > span { font-size: 1.375rem; }
+.tabletop-high-card .tile-played-card { outline: 2px solid #e9c978; outline-offset: 3px; }
+.tabletop-trick .tile-high-label { position: absolute; top: 100%; margin-top: 2px; color: #ffe09b; font-size: .5625rem; }
+.tabletop-empty { color: #b0c6b5; font-size: .75rem; }
+.tabletop-empty > span { font: 3rem Georgia, serif; opacity: .35; }
+.tabletop-empty p { margin: 8px 0; }
 @media (max-width: 600px) {
-  .table-seat-viewport { max-height: 420px; }
-  .played-card-tray { order: -1; padding: 8px; }
-  .played-card-tray ol { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; }
-  .played-card-tray li { padding: 6px 2px; }
+  .table-seat-viewport { max-height: 540px; }
 }
