@@ -93,3 +93,5 @@ Room checkpoint writes are asynchronous and coalesce updates within 100 ms. Writ
 On phones and tablets, a fixed game toolbar keeps the turn, current suit/high card, and Table/Bid-or-Cards/Scores shortcuts accessible. The latest three tricks render inline; the complete history remains available in View all cards. Reduced-motion preferences and screen safe areas are respected.
 
 The game table, seats, scoreboard, and round-history styling follow commit b752840. Room creation adds Standard play / Enable blind bids ×2 and inclusive From round / Through round selectors. Standard play is the default. Successful blind contracts score double, while missed contracts and bags retain normal scoring.
+
+For 4- and 6-player team games, every player bids in turn; their individual bids add up to the team contract. Only blind contributions double when the combined contract is made. A missed contract loses 10 points per total bid; bag scoring stays shared. Larger groups retain one bid per team. Each individual bid ranges from 1 to the cards dealt, so the combined contract may exceed the round’s available tricks.

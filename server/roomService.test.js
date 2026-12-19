@@ -178,7 +178,7 @@ test("the server enforces the room's configured blind-bid round range", () => {
   assert.equal(host.messages.at(-1).type, "playerAction");
 });
 
-test("team bid is one positive combined amount for the team's contract", () => {
+test("small team games forward each player contribution even when the team already has bids", () => {
   const service = createRoomService();
   const host = createSocket();
   const guest = createSocket();
@@ -191,7 +191,7 @@ test("team bid is one positive combined amount for the team's contract", () => {
   service.handleMessage(host, {
     type: "sync",
     game: {
-      phase: "bidding", bidIndex: 1, roundCards: 3, teams: [{ score: 0, bid: 2 }, { score: 0, bid: null }],
+      phase: "bidding", bidIndex: 1, roundCards: 3, teams: [{ score: 0, bid: 2 }, { score: 0, bid: 1 }],
       players: [{ teamIndex: 0, bid: null, hand: [] }, { teamIndex: 1, bid: null, hand: [] },
         { teamIndex: 0, bid: null, hand: [] }, { teamIndex: 1, bid: null, hand: [] }]
     }

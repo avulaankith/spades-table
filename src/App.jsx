@@ -602,8 +602,8 @@ function App() {
   function revealBidHand() {
     setGame((current) => current ? {
       ...current,
-      bidReveal: current.teams.length === 0,
-      bidRevealedTeamIndex: current.teams.length ? current.players[current.bidIndex].teamIndex : null
+      bidReveal: current.teams.length === 0 || usesIndividualTeamBids(current),
+      bidRevealedTeamIndex: current.teams.length && !usesIndividualTeamBids(current) ? current.players[current.bidIndex].teamIndex : null
     } : current);
   }
 
@@ -624,7 +624,7 @@ function App() {
       return {
         ...current,
         ...dealRound(current.players, current.deckCount, roundCards, dealer, current.roundIndex + 1),
-        teams: current.teams.map(team => ({ ...team, bid: null, blindBid: false, bidSubmittedBy: null }))
+        teams: current.teams.map(team => ({ ...team, bid: null, blindBid: false, bidSubmittedBy: null, blindBidTotal: undefined }))
       };
     });
   }
@@ -892,7 +892,7 @@ function App() {
                       </label>
                     ))}
                   </div>
-                  <p className="team-score-note">Each team submits one combined bid. All teammates’ tricks count toward that contract.</p>
+                  <p className="team-score-note">With 4 or 6 players, everyone bids individually and their bids add to the team total. Larger groups submit one bid per team. All teammates’ tricks count toward the team contract.</p>
                 </section>
               ) : (
                 <p className="mode-note">
@@ -1109,7 +1109,7 @@ function App() {
               <div className="score-footnote">{game.endedEarly
                 ? "Game ended early. Final scores include completed rounds only."
                 : game.teams.length
-                ? "Each team submits one combined bid; all teammates' tricks count toward it. Every 5 bags costs 50 points and removes those 5 bags."
+                ? "Teammates share one contract and all their tricks count toward it. Every 5 bags costs 50 points and removes those 5 bags."
                 : "Every 5 bags costs 50 points and removes those 5 bags. Live updates after the round is scored."}</div>
               <p className="score-footnote">
                 {blindBidRuleLabel(game)}
@@ -1127,7 +1127,7 @@ function App() {
                     <strong>{turnPlayer ? `${turnPlayer.name}'s turn` : winner ? `${winner.name} wins` : "Round complete"}</strong>
                     <span>{game.players.length} players seated around the table · {game.phase === "bidding"
                       ? `${game.teams.length
-                        ? game.teams.filter(team => team.bid !== null).length
+                        ? (usesIndividualTeamBids(game) ? game.players : game.teams).filter(entry => entry.bid !== null).length
                         : game.players.filter(player => player.bid !== null).length} bids placed`
                       : `${game.trick.length} cards played`}</span>
                     {room?.spectators?.length > 0 && <span>{room.spectators.length} watching</span>}
@@ -1173,7 +1173,8 @@ function App() {
                     const playIndex = game.trick.findIndex((entry) => entry.playerIndex === index);
                     const played = game.trick[playIndex];
                     const team = game.teams[player.teamIndex];
-                    const hasBid = game.teams.length ? team?.bid !== null && team?.bid !== undefined : player.bid !== null;
+                    const contract = usesIndividualTeamBids(game) ? player : team ?? player;
+                    const hasBid = contract.bid !== null && contract.bid !== undefined;
                     const isTurn = game.phase === "playing" && index === game.turn ||
                       game.phase === "bidding" && index === game.bidIndex;
                     const gridPosition = getAlternatingSeatGridPosition(index);
@@ -1194,15 +1195,12 @@ function App() {
                           {room && !room.players[index]?.connected && <span className="seat-tag">Computer{room.players[index]?.computer ? "" : " · covering"}</span>}
                           {game.teams.length > 0 && <span className={`seat-team team-${player.teamIndex}`}>{game.teams[player.teamIndex]?.name}</span>}
                           <span className="seat-tags" aria-label={`${player.name}: bid ${
-                            game.teams.length
-                              ? game.teams[player.teamIndex]?.bid ?? "not set"
-                              : player.bid === null ? "not set" : player.bid
+                            contract.bid ?? "not set"
                           }; ${player.setsWon ?? 0} player wins${team ? `; ${team.setsWon ?? 0} team wins` : ""}`}>
                             <span className="seat-tag bid-value" title="Current round bid">
-                              Bid {game.teams.length
-                                ? game.teams[player.teamIndex]?.bid ?? "—"
-                                : player.bid === null ? "—" : player.bid}
+                              Bid {contract.bid ?? "—"}
                             </span>
+                            {team && usesIndividualTeamBids(game) && <span className="seat-tag">Team bid {team.bid ?? "—"}</span>}
                             <span className="seat-win-counts">
                               <span className="seat-tag" title={`${player.name}'s sets won this game`}>
                                 Wins {player.setsWon ?? 0}
@@ -1211,9 +1209,7 @@ function App() {
                                 Team wins {team.setsWon ?? 0}
                               </span>}
                             </span>
-                            {(game.teams.length
-                              ? game.teams[player.teamIndex]?.blindBid
-                              : player.blindBid) && <span className="seat-tag">Blind ×2</span>}
+                            {contract.blindBid && <span className="seat-tag">Blind ×2</span>}
                           </span>
                           {game.players.length > 4 && <span className={`seat-status${isTurn ? " current" : ""}`}>
                             {isTurn ? game.phase === "bidding" ? "Bid turn" : "Play turn"
@@ -1243,18 +1239,18 @@ function App() {
                           icon="◉"
                           title={`Pass to ${activePlayer.name}`}
                           detail={game.teams.length
-                              ? `Your team submits one combined bid, up to ${game.roundCards} tricks.`
+                              ? usesIndividualTeamBids(game) ? `Your bid adds to ${game.teams[activePlayer.teamIndex].name}’s total (currently ${game.teams[activePlayer.teamIndex].bid ?? 0}). Everyone bids before play starts.` : `Your team submits one combined bid, up to ${game.roundCards} tricks.`
                               : blindBidAvailable ? "Choose a blind bid or reveal your hand." : "See your cards and choose your bid."}
                         />
                         <BidControl
                           key={`${game.roundCards}-${game.bidIndex}`}
                           roundCards={game.roundCards}
                           maxBid={maxBid}
-                          teamMode={game.teams.length > 0}
+                          teamMode={game.teams.length > 0 && !usesIndividualTeamBids(game)}
                           blindBidEnabled={game.blindBidEnabled !== false}
                           blindBidAvailable={blindBidAvailable}
                           playerName={activePlayer.name}
-                          handRevealed={game.teams.length
+                          handRevealed={game.teams.length && !usesIndividualTeamBids(game)
                             ? game.bidRevealedTeamIndex === activePlayer.teamIndex
                             : game.bidReveal}
                           onRevealHand={revealBidHand}
@@ -1530,7 +1526,7 @@ function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomS
             : "The host chooses teams before starting. Players sit in alternating team order."}</p>}
           <p className="team-score-note">
             {blindBidRuleLabel(room.settings ?? {})}
-            {room.settings?.teamNames?.length ? " Each team submits one combined bid." : ""}
+            {room.settings?.teamNames?.length ? " With 4 or 6 players, individual bids add to the team total; larger groups bid once per team." : ""}
 
           </p>
           {room.spectators?.length > 0 && <p className="team-score-note">{room.spectators.length} spectator{room.spectators.length === 1 ? "" : "s"} watching: {room.spectators.map(spectator => spectator.name).join(", ")}</p>}

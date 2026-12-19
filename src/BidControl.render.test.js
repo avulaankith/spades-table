@@ -54,7 +54,7 @@ test("waiting individual players cannot see their cards before their blind-bid c
 });
 
 test("teams keep hands hidden until their team reveals or places its contract", () => {
-  const game = freshGame(["A", "B", "C", "D"], 1, ["AC", "BD"], 3);
+  const game = freshGame(["A", "B", "C", "D", "E", "F", "G", "H"], 1, ["AC", "BD"], 3);
   game.bidRevealedTeamIndex = 0;
   assert.equal(isBidHandHidden(game, 0), false);
   assert.equal(isBidHandHidden(game, 2), false);
@@ -66,7 +66,7 @@ test("teams keep hands hidden until their team reveals or places its contract", 
 
 for (const teams of [[], ["AC", "BD"]]) {
   test(`${teams.length ? "team" : "individual"} blind bids score double and are recorded in round history`, () => {
-    let game = freshGame(teams.length ? ["A", "B", "C", "D"] : ["A", "B"], 1, teams, 3);
+    let game = freshGame(teams.length ? ["A", "B", "C", "D", "E", "F", "G", "H"] : ["A", "B"], 1, teams, 3);
     game = applyBid(game, 2, true);
     while (game.phase === "bidding") game = applyBid(game, 1);
     game.players[0].tricks = 2;

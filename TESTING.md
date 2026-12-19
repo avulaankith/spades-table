@@ -12,7 +12,7 @@ The HTTP and WebSocket integration tests open local listening sockets, so the te
 
 ## Verified on 2026-12-18
 
-Latest release run: all 223 tests passed, including unit, rendered-component, HTTP, and real WebSocket integration tests, with no failures or skipped tests. The production build and `git diff --check` passed. Run this subset without opening listening sockets:
+Latest release run: all 230 tests passed, including unit, rendered-component, HTTP, and real WebSocket integration tests, with no failures or skipped tests. The production build and `git diff --check` passed. Run this subset without opening listening sockets:
 
 ```sh
 node --test --experimental-test-coverage src/*.test.js server/roomService.test.js server/roomStore.test.js
@@ -55,3 +55,5 @@ Interactive UI testing of the latest changes has not been completed. React event
 - Slow WebSocket connections are terminated when queued output exceeds 2 MB, allowing normal player reconnection instead of unbounded memory growth.
 
 - Combined b752840 table and score-history styling with host-controlled blind bidding: standard mode, inclusive round range, hidden-hand decisions, double scoring, and online range validation. The former circular-seat inspector and mobile dock are not rendered by this version.
+
+- Four- and six-player teams bid individually in clockwise order. Tests verify summed contracts, independent hidden-hand decisions, mixed blind/normal scoring, shared bag penalties, and forwarding another teammate’s bid online. Larger games retain one bid per team.

@@ -31,7 +31,7 @@ export default function RoundScoreHistory({ game }) {
                 <th scope="row">{entry.name}</th>
                 <td>
                   {entry.bid == null ? "—" : entry.bid === 0 ? "No additional bid" : entry.bid}
-                  {entry.blindBid && <small>Blind · double if made</small>}
+                  {entry.blindBid && <small>{entry.blindBidTotal !== undefined ? `${entry.blindBidTotal} blind · double if team makes bid` : "Blind · double if made"}</small>}
                 </td>
                 <td>{entry.tricks ?? "—"}</td>
                 <td>
