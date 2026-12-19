@@ -13,15 +13,15 @@ const game = { teams: [{ name: "North" }, { name: "South" }], scoreHistory: [{ r
   { name: "North", bid: 2, tricks: 3, blindBid: true, points: -10, previousScore: 20, score: 10, bagsAdded: 1, bagsRemoved: 5, bags: 0 },
   { name: "South", bid: 1, tricks: 0, points: -10, previousScore: 0, score: -10, bagsAdded: 0, bagsRemoved: 0, bags: 0 }
 ] }] };
-test("team history uses one row per round with both totals and readable bid/win summaries", () => {
+test("restored team history retains bids, wins, blind labels, bag penalties and score changes", () => {
   const html = render(game);
-  assert.equal((html.match(/<tr>/g) ?? []).length, 2);
+  assert.equal((html.match(/<tr>/g) ?? []).length, 3);
   assert.match(html, />North<.*>South</);
-  assert.match(html, /Total 10/);
-  assert.match(html, /Total -10/);
-  assert.match(html, /Bid 2 ×2 · Wins 3/);
-  assert.match(html, /−50 penalty/);
-  assert.doesNotMatch(html, /add \/ pen \/ left|rowspan/);
+  assert.match(html, /20 → 10/);
+  assert.match(html, /0 → -10/);
+  assert.match(html, /Blind · double if made/);
+  assert.match(html, /\+1 \/ 5 \/ 0/);
+  assert.match(html, /rowspan="2"/);
 });
 test("individual history and empty team history still render", () => {
   assert.match(render({ ...game, teams: [] }), /Score change/);

@@ -53,3 +53,5 @@ Interactive UI testing of the latest changes has not been completed. React event
 - A burst of 500 pending checkpoint updates produces one write with the latest state. Tests also cover updates during IO, write failures/retry, atomic persistence, and private file permissions.
 - Local in-process simulation: 20 rooms, 320 players, 80 spectators, 4,600 messages; about 20.4 MiB RSS and 6.7 MiB heap. Socket sends were simulated and this excludes actual network/TLS queues, disk IO, long-running histories, and Render runtime overhead. It is not a production capacity guarantee.
 - Slow WebSocket connections are terminated when queued output exceeds 2 MB, allowing normal player reconnection instead of unbounded memory growth.
+
+- Combined b752840 table and score-history styling with host-controlled blind bidding: standard mode, inclusive round range, hidden-hand decisions, double scoring, and online range validation. The former circular-seat inspector and mobile dock are not rendered by this version.

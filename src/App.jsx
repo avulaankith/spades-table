@@ -19,15 +19,14 @@ import { createDeck, dealRound, freshGame } from "./gameSetup.js";
 import FinalScorecard from "./FinalScorecard.jsx";
 import RoundScoreHistory, { RoundScoresDialog } from "./RoundScoreHistory.jsx";
 import RoundCardViewer from "./RoundCardViewer.jsx";
-import MobileGameDock from "./MobileGameDock.jsx";
-import { reconnectDelay } from "./reconnectDelay.js";
 import TrickStatus from "./TrickStatus.jsx";
 import BidControl from "./BidControl.jsx";
 import { isBidHandHidden } from "./bidVisibility.js";
-import GameRulesDialog from "./GameRulesDialog.jsx";
-import { getCircularSeatPosition } from "./seatLayout.js";
-import { createInviteLink } from "./inviteLink.js";
 import { blindBidRuleLabel } from "./blindBidRules.js";
+import { createInviteLink } from "./inviteLink.js";
+import { reconnectDelay } from "./reconnectDelay.js";
+import GameRulesDialog from "./GameRulesDialog.jsx";
+import { getAlternatingSeatGridPosition } from "./seatLayout.js";
 import { readRoomSession, saveRoomSession } from "./roomSession.js";
 
 const SUITS = ["♣", "♦", "♥", "♠"];
@@ -58,7 +57,6 @@ function App() {
   const [deckCount, setDeckCount] = useState(1);
   const [startingCards, setStartingCards] = useState(3);
   const [blindBidEnabled, setBlindBidEnabled] = useState(false);
-  const [inspectedSeat, setInspectedSeat] = useState(null);
   const [blindBidFromCards, setBlindBidFromCards] = useState(null);
   const [blindBidThroughCards, setBlindBidThroughCards] = useState(null);
   const [teamNames, setTeamNames] = useState(["Team 1", "Team 2"]);
@@ -1013,9 +1011,6 @@ function App() {
     : null;
   const winner = game.phase === "trickComplete" ? game.players[game.lastWinner] : null;
   const scoreEntries = getScoreEntries(game);
-  const detailIndex = inspectedSeat !== null && game.players[inspectedSeat] ? inspectedSeat : game.phase === "bidding" ? game.bidIndex : game.turn;
-  const detailPlayer = game.players[detailIndex];
-  const detailTeam = game.teams[detailPlayer?.teamIndex];
   const playedSets = getRoundPlayedSets(game);
   const playedCardCount = playedSets.reduce((total, set) => total + set.cards.length, 0);
 
@@ -1046,7 +1041,7 @@ function App() {
   );
 
   return (
-    <div className="app-shell active-game-shell">
+    <div className="app-shell">
       <Header online={Boolean(room)} onHome={goHome} />
       <main>
         <section className="game-view">
@@ -1083,7 +1078,7 @@ function App() {
             </div>
           </div>
           <div className="game-layout">
-            <aside className="score-card" id="game-scores" tabIndex={-1}>
+            <aside className="score-card">
               <div className="card-title-row"><h2>Scoreboard</h2><span className="live-pill"><i /> {isGameEnd ? "FINAL" : "LIVE"}</span></div>
               <div className="score-round">{isGameEnd ? "FINAL SCORES" : game.teams.length ? `TEAM SCORES · ROUND ${roundNumber}` : `ROUND ${roundNumber} · ${game.roundCards} ${game.roundCards === 1 ? "card" : "cards"} each`}</div>
               <div className="score-legend">
@@ -1143,11 +1138,7 @@ function App() {
                 </div>
               )}
               {game.players.length >= 8 && <TrickStatus game={game} />}
-              <p className="table-navigation-hint">Seats run clockwise. Tap a seat for player details.</p>
-              {game.teams.length > 0 && <div className="circle-team-key">{game.teams.map((team, index) => <span key={index}><i className={`team-dot team-${index}`} />{team.name}</span>)}</div>}
-              <div className="circular-table-viewport">
-              <div className={`felt-table circular-table${game.players.length > 4 ? " group-table" : ""}${game.players.length >= 10 ? " dense-circle" : ""}`}
-                style={{ "--seat-width": game.players.length >= 10 ? "11cqw" : game.players.length > 4 ? "16cqw" : "23cqw" }}>
+              <div className={`felt-table${game.players.length > 4 ? " group-table" : ""}${game.players.length === 4 ? " four-player-table" : ""}`}>
                 <div className="table-glow" />
                 <div className={`table-center${game.players.length > 4 ? " group-table-center" : ""}`}>
                   <span>♠</span>
@@ -1155,11 +1146,11 @@ function App() {
                     : game.phase === "playing" ? `${game.trick.length} / ${game.players.length} CARDS`
                       : game.phase === "trickComplete" ? `${winner?.name} WINS`
                         : isGameEnd ? "FINAL SCORES" : "ROUND COMPLETE"}</strong>
-                  {game.trick.length > 0 && (
+                  {game.players.length > 4 && game.trick.length > 0 && (
                     <>
                       <ol
                         className="current-trick-cards"
-                        aria-label={`Cards played in trick ${game.trickNumber}`}
+                        aria-label={`Cards played in set ${game.trickNumber}`}
                         tabIndex={0}
                       >
                         {game.trick.map(({ playerIndex, card }) => (
@@ -1185,14 +1176,16 @@ function App() {
                     const hasBid = game.teams.length ? team?.bid !== null && team?.bid !== undefined : player.bid !== null;
                     const isTurn = game.phase === "playing" && index === game.turn ||
                       game.phase === "bidding" && index === game.bidIndex;
-                    const seatPosition = getCircularSeatPosition(index, game.players.length);
+                    const gridPosition = getAlternatingSeatGridPosition(index);
+                    const seatPosition = game.players.length > 4
+                      ? getSeatPosition(index, game.players.length, 42, 39)
+                      : game.players.length === 4 && game.teams.length > 0
+                        ? { ...getSeatPosition(index, game.players.length), ...gridPosition }
+                        : getSeatPosition(index, game.players.length);
                     return (
                       <div
                         key={index}
-                        className={`player-seat team-seat-${player.teamIndex ?? 0}${isTurn ? " active" : ""}${inspectedSeat === index ? " inspected" : ""}`}
-                        role="button" tabIndex={0} onClick={() => setInspectedSeat(index)}
-                        onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setInspectedSeat(index); } }}
-                        aria-label={`${player.name}${team ? `, ${team.name}` : ""}: bid ${team ? team.bid ?? "not set" : player.bid ?? "not set"}, wins ${player.setsWon ?? 0}${team ? `, team wins ${team.setsWon ?? 0}` : ""}. Show details.`}
+                        className={`player-seat${isTurn ? " active" : ""}`}
                         style={seatPosition}
                         aria-current={isTurn ? "true" : undefined}
                       >
@@ -1206,16 +1199,16 @@ function App() {
                               : player.bid === null ? "not set" : player.bid
                           }; ${player.setsWon ?? 0} player wins${team ? `; ${team.setsWon ?? 0} team wins` : ""}`}>
                             <span className="seat-tag bid-value" title="Current round bid">
-                              <span className="seat-word">Bid </span><span className="seat-abbreviation">B </span>{game.teams.length
+                              Bid {game.teams.length
                                 ? game.teams[player.teamIndex]?.bid ?? "—"
                                 : player.bid === null ? "—" : player.bid}
                             </span>
                             <span className="seat-win-counts">
-                              <span className="seat-tag" title={`${player.name}'s wins this game`}>
-                                <span className="seat-word">Wins </span><span className="seat-abbreviation">W </span>{player.setsWon ?? 0}
+                              <span className="seat-tag" title={`${player.name}'s sets won this game`}>
+                                Wins {player.setsWon ?? 0}
                               </span>
-                              {team && <span className="seat-tag" title={`${team.name}'s total wins this game`}>
-                                <span className="seat-word">Team wins </span><span className="seat-abbreviation">T </span>{team.setsWon ?? 0}
+                              {team && <span className="seat-tag" title={`${team.name}'s total sets won this game`}>
+                                Team wins {team.setsWon ?? 0}
                               </span>}
                             </span>
                             {(game.teams.length
@@ -1239,14 +1232,7 @@ function App() {
                   })}
                 </div>
               </div>
-              </div>
-              {detailPlayer && <div className="seat-inspector" aria-live="polite">
-                <strong>{detailPlayer.name}{detailTeam ? ` · ${detailTeam.name}` : ""}</strong>
-                <span>Bid {detailTeam ? detailTeam.bid ?? "—" : detailPlayer.bid ?? "—"} · Player wins {detailPlayer.setsWon ?? 0}{detailTeam ? ` · Team wins ${detailTeam.setsWon ?? 0}` : ""}</span>
-                {inspectedSeat !== null && <button type="button" className="text-button" onClick={() => setInspectedSeat(null)}>Follow turn</button>}
-                <small>B = bid · W = player wins · T = team wins</small>
-              </div>}
-              <section className="action-panel" id="turn-controls" tabIndex={-1}>
+              <section className="action-panel">
                 {game.phase === "bidding" && (
                   <div className="action-box">
                     {isSpectator ? (
@@ -1322,7 +1308,7 @@ function App() {
                   <ul>{getBidHelp(game, activeIndex).map((tip, index) => <li key={index}>{tip}</li>)}</ul>
                 </aside>
               )}
-              <div className="hand-section" id="player-hand" tabIndex={-1}>
+              <div className="hand-section">
                 <div className="hand-heading">
                   <span>{isSpectator ? "SPECTATOR VIEW" : `${handPlayer.name.toUpperCase()}'S HAND`}</span>
                   <span>{isSpectator ? "NO HANDS SHOWN" : hideHandForBlindChoice ? "HIDDEN FOR BID" : `${handPlayer.handCount ?? handPlayer.hand.length} ${(handPlayer.handCount ?? handPlayer.hand.length) === 1 ? "CARD" : "CARDS"}`}</span>
@@ -1355,19 +1341,19 @@ function App() {
               <section className="trick-history" aria-labelledby="trick-history-title">
                 <div className="trick-history-heading">
                   <div>
-                    <h2 id="trick-history-title">Trick history</h2>
-                    <span>{game.trickHistory?.length ?? 0} completed this round{game.trickHistory?.length > 3 ? " · latest 3 shown" : ""}</span>
+                    <h2 id="trick-history-title">Set history</h2>
+                    <span>{game.trickHistory?.length ?? 0} completed this round</span>
                   </div>
-                  <button type="button" className="text-button round-cards-open" onClick={() => setShowRoundCards(true)}>
+                  {game.players.length <= 4 && <button type="button" className="text-button round-cards-open" onClick={() => setShowRoundCards(true)}>
                     View all cards ({playedCardCount})
-                  </button>
+                  </button>}
                 </div>
                 {game.trickHistory?.length
                   ? <ol className="trick-history-list">
-                    {game.trickHistory.slice(-3).reverse().map((entry) => (
+                    {[...game.trickHistory].reverse().map((entry) => (
                       <li className="trick-history-entry" key={`${entry.roundNumber}-${entry.setNumber}`}>
                         <div className="trick-history-result">
-                          <strong>Round {entry.roundNumber} · Trick {entry.setNumber}</strong>
+                          <strong>Round {entry.roundNumber} · Set {entry.setNumber}</strong>
                           <span>{entry.winnerName} won</span>
                         </div>
                         <ol className="trick-sequence" aria-label={`Cards played in round ${entry.roundNumber}, set ${entry.setNumber}`}>
@@ -1385,13 +1371,12 @@ function App() {
                       </li>
                     ))}
                   </ol>
-                  : <p className="trick-history-empty">Completed tricks from this round will appear here in play order.</p>}
+                  : <p className="trick-history-empty">Completed sets from this round will appear here in play order.</p>}
               </section>
             </section>
           </div>
         </section>
       </main>
-      <MobileGameDock game={game} isMyTurn={isMyTurn} isSpectator={isSpectator} connected={connected} onScores={() => setShowRoundScores(true)} />
       {renameDialog}
       {showRoundScores && <RoundScoresDialog game={game} onClose={() => setShowRoundScores(false)} />}
       {showRoundCards && <RoundCardViewer
@@ -1536,9 +1521,7 @@ function RoomLobbyView({ room, error, onHome, onDrawCard, onStartDraw, onRandomS
             <div className="room-invite">
               <span>ROOM CODE</span>
               <strong>{room.code}</strong>
-              <label className="invite-url">Player invite<input aria-label="Player invite URL" readOnly value={createInviteLink(window.location.href, room.code, false)} onFocus={event => event.target.select()} /></label>
-              <button type="button" className="text-button" onClick={onCopyLink}>Copy player link</button>
-              <label className="invite-url">Spectator invite<input aria-label="Spectator invite URL" readOnly value={createInviteLink(window.location.href, room.code, true)} onFocus={event => event.target.select()} /></label>
+              <button type="button" className="text-button" onClick={() => onCopyLink(false)}>Copy player link</button>
               <button type="button" className="text-button" onClick={onCopySpectatorLink}>Copy spectator link</button>
             </div>
           )}

@@ -91,3 +91,5 @@ Room checkpoint writes are asynchronous and coalesce updates within 100 ms. Writ
 **Free Render is not durable storage.** Local room files can be lost on restart, redeploy, or idle spin-down; code optimizations cannot guarantee recovery after these events. A durable external store is needed for that guarantee. See [Render free instance limits](https://render.com/docs/free). No paid plan or new storage service is configured by this update.
 
 On phones and tablets, a fixed game toolbar keeps the turn, current suit/high card, and Table/Bid-or-Cards/Scores shortcuts accessible. The latest three tricks render inline; the complete history remains available in View all cards. Reduced-motion preferences and screen safe areas are respected.
+
+The game table, seats, scoreboard, and round-history styling follow commit b752840. Room creation adds Standard play / Enable blind bids ×2 and inclusive From round / Through round selectors. Standard play is the default. Successful blind contracts score double, while missed contracts and bags retain normal scoring.

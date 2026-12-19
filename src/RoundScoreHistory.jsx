@@ -5,29 +5,6 @@ export default function RoundScoreHistory({ game }) {
   const titleId = useId();
   const rounds = game.scoreHistory ?? [];
   const teamGame = game.teams.length > 0;
-  if (teamGame) return (
-    <section className="round-scores team-round-scores" aria-labelledby={titleId}>
-      <h2 id={titleId}>Round scores</h2>
-      <p>Round points and running totals. Bag penalties are already included.</p>
-      {rounds.length ? <div className="team-round-scroll" tabIndex={0} role="region" aria-label="Team scores by round">
-        <table className="team-round-table">
-          <thead><tr><th scope="col">Round</th>{game.teams.map((team, index) => <th scope="col" key={index}>{team.name}</th>)}</tr></thead>
-          <tbody>{rounds.map(round => <tr key={round.roundNumber}>
-            <th scope="row">{round.roundNumber}<small>{round.cards} {round.cards === 1 ? "card" : "cards"}</small></th>
-            {game.teams.map((_, index) => {
-              const entry = round.entries[index];
-              return <td key={index}>{entry ? <>
-                <strong className={entry.points < 0 ? "round-loss" : "round-gain"}>{entry.points > 0 ? "+" : ""}{entry.points}</strong>
-                <span className="team-round-total">Total {entry.score}</span>
-                <small>Bid {entry.bid ?? "—"}{entry.blindBid ? " ×2" : ""} · Wins {entry.tricks ?? "—"}</small>
-                <small>Bags {entry.bags ?? "—"}{entry.bagsRemoved ? ` · −${entry.bagsRemoved * 10} penalty` : ""}</small>
-              </> : "—"}</td>;
-            })}
-          </tr>)}</tbody>
-        </table>
-      </div> : <p>Scores will appear after the first completed round.</p>}
-    </section>
-  );
   return (
     <section className="round-scores" aria-labelledby={titleId}>
       <h2 id={titleId}>Round scores</h2>
