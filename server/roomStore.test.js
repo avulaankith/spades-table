@@ -29,3 +29,14 @@ test("corrupt checkpoints fail explicitly instead of silently losing rooms", t =
     assert.throws(() => store.load());
   }
 });
+
+test('async checkpoints persist the latest snapshot atomically with private file permissions', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'spades-async-store-'));
+  t.after(() => rmSync(dir, {recursive:true,force:true}));
+  const path = join(dir, 'rooms.json'); const store = createRoomStore(path);
+  await store.saveAsync([{code:'ABC234'}]);
+  assert.deepEqual(store.load(), [{code:'ABC234'}]);
+  await store.saveAsync([]);
+  assert.deepEqual(store.load(), []);
+  assert.equal(statSync(path).mode & 0o777, 0o600);
+});

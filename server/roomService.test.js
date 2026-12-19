@@ -871,3 +871,13 @@ test('room bidding mode rejects non-boolean settings', () => {
   service.handleMessage(host, {type:'createRoom',hostName:'Host',settings:{playerCount:2,deckCount:1,startingCards:3,teamNames:[],blindBidEnabled:'false'}});
   assert.equal(host.messages.at(-1).type, 'error');
 });
+
+test('stalled sockets are disconnected before more snapshots can grow the send queue', () => {
+  const service=createRoomService();const host=createSocket();const guest=createSocket();
+  createTwoPlayerRoom(service,host,guest);
+  let terminated=false;host.bufferedAmount=2_000_001;host.terminate=()=>{terminated=true;};
+  const previous=host.messages.length;
+  service.handleMessage(guest,{type:'renamePlayer',playerIndex:1,name:'Renamed'});
+  assert.equal(terminated,true); assert.equal(host.messages.length,previous);
+  assert.equal(guest.messages.at(-1).room.players[1].name,'Renamed');
+});

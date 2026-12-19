@@ -35,7 +35,10 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
   const connections = new Map();
 
   function send(socket, message) {
-    if (socket?.readyState === 1) socket.send(JSON.stringify(message));
+    if (socket?.readyState !== 1) return;
+    // A stalled mobile connection must not accumulate unbounded snapshots.
+    if (socket.bufferedAmount > 2_000_000) { socket.terminate?.(); return; }
+    socket.send(JSON.stringify(message));
   }
 
   function createCode() {
@@ -95,15 +98,19 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
         ...(seatIndex === room.hostIndex && seat.socket === resumedSocket ? { hostGame: room.game } : {})
       });
     });
-    room.spectators.forEach((spectator) => send(spectator.socket, {
-      type: "roomState",
-      room: publicRoom,
-      seatIndex: null,
-      isHost: false,
-      spectator: true,
-      resumeToken: null,
-      game: room.game ? privateGame(room.game, null) : null
-    }));
+    if (room.spectators.length) {
+      const spectatorState = {
+        type: "roomState", room: publicRoom, seatIndex: null, isHost: false,
+        spectator: true, resumeToken: null,
+        game: room.game ? privateGame(room.game, null) : null
+      };
+      const serialized = JSON.stringify(spectatorState);
+      room.spectators.forEach(({ socket }) => {
+        if (socket?.readyState !== 1) return;
+        if (socket.bufferedAmount > 2_000_000) { socket.terminate?.(); return; }
+        socket.send(serialized);
+      });
+    }
   }
 
   function fail(socket, message) {

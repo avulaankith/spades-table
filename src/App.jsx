@@ -19,6 +19,8 @@ import { createDeck, dealRound, freshGame } from "./gameSetup.js";
 import FinalScorecard from "./FinalScorecard.jsx";
 import RoundScoreHistory, { RoundScoresDialog } from "./RoundScoreHistory.jsx";
 import RoundCardViewer from "./RoundCardViewer.jsx";
+import MobileGameDock from "./MobileGameDock.jsx";
+import { reconnectDelay } from "./reconnectDelay.js";
 import TrickStatus from "./TrickStatus.jsx";
 import BidControl from "./BidControl.jsx";
 import { isBidHandHidden } from "./bidVisibility.js";
@@ -87,6 +89,7 @@ function App() {
   const socketRef = useRef(null);
   const resumeRef = useRef(null);
   const reconnectTimerRef = useRef(null);
+  const reconnectAttemptRef = useRef(0);
   const reconnectRef = useRef(null);
   const gameRef = useRef(null);
   const roomReadyRef = useRef(false);
@@ -99,7 +102,7 @@ function App() {
     if (restoredSessionRef.current) return;
     restoredSessionRef.current = true;
     let saved;
-    try { saved = readRoomSession(window.localStorage, normalizeRoomCode(initialRoomCode)); } catch { return; }
+    try { saved = readRoomSession(window.localStorage, normalizeRoomCode(initialRoomCode), initialSpectator); } catch { return; }
     if (!saved) return;
     setJoinName(saved.name ?? "");
     setJoinCode(saved.code);
@@ -324,7 +327,7 @@ function App() {
       if (socketRef.current !== socket) return;
       handleDisconnect();
       socket.close();
-    }, 10_000);
+    }, 70_000);
     socket.addEventListener("open", () => {
       if (socketRef.current === socket) socket.send(JSON.stringify(message));
     });
@@ -340,6 +343,7 @@ function App() {
       if (response.type === "roomState") {
         clearTimeout(connectionTimeout);
         roomReadyRef.current = true;
+        reconnectAttemptRef.current = 0;
         const nextRoom = {
           ...response.room,
           seatIndex: response.seatIndex,
@@ -425,7 +429,7 @@ function App() {
         setRoom(roomRef.current);
         setRoomError(resumeRef.current ? "Reconnecting to your room…" : "Disconnected from the room server.");
         if (resumeRef.current) {
-          reconnectTimerRef.current = window.setTimeout(() => reconnectRef.current?.(), 2000);
+          reconnectTimerRef.current = window.setTimeout(() => reconnectRef.current?.(), reconnectDelay(reconnectAttemptRef.current++));
         }
       }
     }
@@ -433,7 +437,7 @@ function App() {
   }
 
   reconnectRef.current = () => {
-    if (!resumeRef.current || [WebSocket.CONNECTING, WebSocket.OPEN].includes(socketRef.current?.readyState)) return;
+    if (navigator.onLine === false || !resumeRef.current || [WebSocket.CONNECTING, WebSocket.OPEN].includes(socketRef.current?.readyState)) return;
     connectToRoom(resumeRef.current);
   };
 
@@ -517,6 +521,7 @@ function App() {
   }
 
   function submitBid(bid, blindBid = false) {
+    if (room && room.status !== "playing") return;
     if (room && !room.isHost) {
       sendRoomMessage({ type: "action", action: { type: "bid", bid, blindBid } });
     } else {
@@ -525,6 +530,7 @@ function App() {
   }
 
   function submitCard(cardId) {
+    if (room && room.status !== "playing") return;
     if (room && !room.isHost) {
       sendRoomMessage({ type: "action", action: { type: "playCard", cardId } });
     } else {
@@ -995,7 +1001,8 @@ function App() {
   const maxBid = getMaxBidForPlayer(game, activeIndex);
   const blindBidAvailable = isBlindBidAllowed(game);
   const isSpectator = Boolean(room?.spectator);
-  const isMyTurn = !room || !isSpectator && activeIndex === room.seatIndex;
+  const connected = !room || room.status === "playing";
+  const isMyTurn = !room || connected && !isSpectator && activeIndex === room.seatIndex;
   const handPlayer = isSpectator ? null : room ? game.players[room.seatIndex] : activePlayer;
   const hideHandForBlindChoice = !isSpectator && isBidHandHidden(game, room ? room.seatIndex : activeIndex);
   const turnPlayer = game.phase === "bidding" || game.phase === "playing" ? activePlayer : null;
@@ -1039,7 +1046,7 @@ function App() {
   );
 
   return (
-    <div className="app-shell">
+    <div className="app-shell active-game-shell">
       <Header online={Boolean(room)} onHome={goHome} />
       <main>
         <section className="game-view">
@@ -1076,7 +1083,7 @@ function App() {
             </div>
           </div>
           <div className="game-layout">
-            <aside className="score-card">
+            <aside className="score-card" id="game-scores" tabIndex={-1}>
               <div className="card-title-row"><h2>Scoreboard</h2><span className="live-pill"><i /> {isGameEnd ? "FINAL" : "LIVE"}</span></div>
               <div className="score-round">{isGameEnd ? "FINAL SCORES" : game.teams.length ? `TEAM SCORES · ROUND ${roundNumber}` : `ROUND ${roundNumber} · ${game.roundCards} ${game.roundCards === 1 ? "card" : "cards"} each`}</div>
               <div className="score-legend">
@@ -1114,7 +1121,7 @@ function App() {
               </p>
               <RoundScoreHistory game={game} />
             </aside>
-            <section className="table-area">
+            <section className="table-area" id="game-table" tabIndex={-1}>
               <div className="table-meta">
                 <span>{game.phase === "bidding" ? "BIDDING" : isRoundEnd || isGameEnd ? "ROUND COMPLETE" : `TRICK ${game.trickNumber} OF ${game.roundCards}`}</span>
                 <span className="trump-label"><span>♠</span> SPADES ARE TRUMP</span>
@@ -1239,7 +1246,7 @@ function App() {
                 {inspectedSeat !== null && <button type="button" className="text-button" onClick={() => setInspectedSeat(null)}>Follow turn</button>}
                 <small>B = bid · W = player wins · T = team wins</small>
               </div>}
-              <section className="action-panel">
+              <section className="action-panel" id="turn-controls" tabIndex={-1}>
                 {game.phase === "bidding" && (
                   <div className="action-box">
                     {isSpectator ? (
@@ -1251,7 +1258,7 @@ function App() {
                           title={`Pass to ${activePlayer.name}`}
                           detail={game.teams.length
                               ? `Your team submits one combined bid, up to ${game.roundCards} tricks.`
-                              : "Choose a bid before viewing your hand."}
+                              : blindBidAvailable ? "Choose a blind bid or reveal your hand." : "See your cards and choose your bid."}
                         />
                         <BidControl
                           key={`${game.roundCards}-${game.bidIndex}`}
@@ -1295,7 +1302,7 @@ function App() {
                     <ActionInfo icon="✓" title="Round complete" detail={`Next round: ${nextRoundCards} ${nextRoundCards === 1 ? "card" : "cards"} each.`} />
                     {room && !room.isHost
                       ? <span className="subtle">Waiting for the host to continue.</span>
-                      : <button type="button" className="primary-button compact-button" onClick={nextRound}>{game.roundCards >= game.maxCards ? "Final scores" : "Next round"}</button>}
+                      : <button type="button" className="primary-button compact-button" onClick={nextRound} disabled={!connected}>{game.roundCards >= game.maxCards ? "Final scores" : "Next round"}</button>}
                   </div>
                 )}
                 {isGameEnd && (
@@ -1315,7 +1322,7 @@ function App() {
                   <ul>{getBidHelp(game, activeIndex).map((tip, index) => <li key={index}>{tip}</li>)}</ul>
                 </aside>
               )}
-              <div className="hand-section">
+              <div className="hand-section" id="player-hand" tabIndex={-1}>
                 <div className="hand-heading">
                   <span>{isSpectator ? "SPECTATOR VIEW" : `${handPlayer.name.toUpperCase()}'S HAND`}</span>
                   <span>{isSpectator ? "NO HANDS SHOWN" : hideHandForBlindChoice ? "HIDDEN FOR BID" : `${handPlayer.handCount ?? handPlayer.hand.length} ${(handPlayer.handCount ?? handPlayer.hand.length) === 1 ? "CARD" : "CARDS"}`}</span>
@@ -1349,15 +1356,15 @@ function App() {
                 <div className="trick-history-heading">
                   <div>
                     <h2 id="trick-history-title">Trick history</h2>
-                    <span>{game.trickHistory?.length ?? 0} completed this round</span>
+                    <span>{game.trickHistory?.length ?? 0} completed this round{game.trickHistory?.length > 3 ? " · latest 3 shown" : ""}</span>
                   </div>
-                  {game.players.length <= 4 && <button type="button" className="text-button round-cards-open" onClick={() => setShowRoundCards(true)}>
+                  <button type="button" className="text-button round-cards-open" onClick={() => setShowRoundCards(true)}>
                     View all cards ({playedCardCount})
-                  </button>}
+                  </button>
                 </div>
                 {game.trickHistory?.length
                   ? <ol className="trick-history-list">
-                    {[...game.trickHistory].reverse().map((entry) => (
+                    {game.trickHistory.slice(-3).reverse().map((entry) => (
                       <li className="trick-history-entry" key={`${entry.roundNumber}-${entry.setNumber}`}>
                         <div className="trick-history-result">
                           <strong>Round {entry.roundNumber} · Trick {entry.setNumber}</strong>
@@ -1384,6 +1391,7 @@ function App() {
           </div>
         </section>
       </main>
+      <MobileGameDock game={game} isMyTurn={isMyTurn} isSpectator={isSpectator} connected={connected} onScores={() => setShowRoundScores(true)} />
       {renameDialog}
       {showRoundScores && <RoundScoresDialog game={game} onClose={() => setShowRoundScores(false)} />}
       {showRoundCards && <RoundCardViewer

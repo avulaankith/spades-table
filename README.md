@@ -81,3 +81,13 @@ The complete quick reference is also built into the app. Select **Rules** in the
 - In an online team lobby, the host can use **Swap teams with…** beside a connected player to choose their teammates. Swaps keep teams equal and seating alternating. Names, reconnect credentials, and host control follow the player. Team changes lock when the first-player draw or game starts; the host can swap again in each rematch lobby.
 
 Player invitations explicitly use `spectator=0`; spectator invitations use `spectator=1`. Both URLs are visible in the lobby and can be copied separately.
+
+### Free-instance resource behavior
+
+The production build precompresses hashed JavaScript and CSS with Brotli and gzip. The server streams these files, uses immutable caching for hashed assets, and revalidates HTML so new releases remain discoverable. Compression runs during builds, not on gameplay requests.
+
+Room checkpoint writes are asynchronous and coalesce updates within 100 ms. Writes are serialized, and graceful shutdown flushes the newest snapshot. An abrupt crash can lose a pending checkpoint. The full game remains in server memory during normal operation. Slow clients cannot accumulate more than the configured 2 MB output threshold before disconnection; saved player sessions can reconnect with bounded exponential backoff.
+
+**Free Render is not durable storage.** Local room files can be lost on restart, redeploy, or idle spin-down; code optimizations cannot guarantee recovery after these events. A durable external store is needed for that guarantee. See [Render free instance limits](https://render.com/docs/free). No paid plan or new storage service is configured by this update.
+
+On phones and tablets, a fixed game toolbar keeps the turn, current suit/high card, and Table/Bid-or-Cards/Scores shortcuts accessible. The latest three tricks render inline; the complete history remains available in View all cards. Reduced-motion preferences and screen safe areas are respected.

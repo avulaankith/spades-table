@@ -5,14 +5,19 @@ import { WebSocketServer } from "ws";
 import { createRoomService } from "./server/roomService.js";
 import { createRoomStore } from "./server/roomStore.js";
 
+import { createCheckpointWriter } from "./server/checkpointWriter.js";
+
 const port = Number(process.env.PORT) || 5173;
 const production = process.env.NODE_ENV === "production" ||
   process.env.PORT !== undefined || process.argv.includes("--production");
 const distDirectory = resolve("dist");
 const roomStore = createRoomStore(process.env.ROOM_STATE_PATH || resolve(".data/rooms.json"));
+const checkpointWriter = createCheckpointWriter(rooms => roomStore.saveAsync(rooms), {
+  onError: error => console.error("Room checkpoint failed:", error.message)
+});
 const roomService = createRoomService({
   initialRooms: roomStore.load(),
-  onRoomsChanged: (rooms) => roomStore.save(rooms)
+  onRoomsChanged: (rooms) => checkpointWriter.save(rooms)
 });
 
 const vite = production
@@ -61,6 +66,7 @@ webSocketServer.on("connection", (socket) => {
     }
     roomService.handleMessage(socket, message);
   });
+  socket.on("error", () => socket.terminate());
   socket.on("close", () => roomService.disconnect(socket));
 });
 
@@ -80,10 +86,21 @@ server.listen(port, "0.0.0.0", () => {
   console.log(`Spades Table listening on http://localhost:${port}`);
 });
 
+let shuttingDown = false;
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    clearInterval(heartbeat);
+    for (const socket of webSocketServer.clients) {
+      roomService.disconnect(socket);
+      socket.terminate();
+    }
     webSocketServer.close();
+    try { await checkpointWriter.flush(); }
+    catch (error) { console.error("Final room checkpoint failed:", error.message); process.exitCode = 1; }
     await vite?.close();
-    server.close(() => process.exit(0));
+    server.close(() => process.exit(process.exitCode ?? 0));
+    server.closeIdleConnections();
   });
 }

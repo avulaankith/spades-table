@@ -12,7 +12,7 @@ The HTTP and WebSocket integration tests open local listening sockets, so the te
 
 ## Verified on 2026-12-18
 
-Latest release run: all 212 tests passed, including unit, rendered-component, HTTP, and real WebSocket integration tests, with no failures or skipped tests. The production build and `git diff --check` passed. Run this subset without opening listening sockets:
+Latest release run: all 223 tests passed, including unit, rendered-component, HTTP, and real WebSocket integration tests, with no failures or skipped tests. The production build and `git diff --check` passed. Run this subset without opening listening sockets:
 
 ```sh
 node --test --experimental-test-coverage src/*.test.js server/roomService.test.js server/roomStore.test.js
@@ -45,3 +45,11 @@ Test suite scope:
 ## Remaining verification limits
 
 Interactive UI testing of the latest changes has not been completed. React event wiring, responsive layouts, real canvas rendering, native share/clipboard/print dialogs, and multi-tab browser flows have not been exercised by this suite. Heartbeat termination and several uncommon error branches are also not fully covered. Passing tests and high coverage do not establish that every function or possible bug has been tested.
+
+## Resource and mobile checks
+
+- A 360px browser viewport verified the fixed mobile toolbar and one-tap bid navigation. The toolbar shows turn, lead suit, high card, player and team while keeping Table, Bid/My cards, and Scores reachable. This is not a physical-device Safari test.
+- Build-time Brotli compresses the current JS/CSS from approximately 283 KB to 78 KB. HTTP tests cover gzip/Brotli negotiation, explicit disabled encodings, missing compressed variants, cache headers, HEAD, and 304 responses.
+- A burst of 500 pending checkpoint updates produces one write with the latest state. Tests also cover updates during IO, write failures/retry, atomic persistence, and private file permissions.
+- Local in-process simulation: 20 rooms, 320 players, 80 spectators, 4,600 messages; about 20.4 MiB RSS and 6.7 MiB heap. Socket sends were simulated and this excludes actual network/TLS queues, disk IO, long-running histories, and Render runtime overhead. It is not a production capacity guarantee.
+- Slow WebSocket connections are terminated when queued output exceeds 2 MB, allowing normal player reconnection instead of unbounded memory growth.
