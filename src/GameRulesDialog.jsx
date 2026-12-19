@@ -49,7 +49,7 @@ export default function GameRulesDialog({ onClose }) {
         <section>
           <h3>Blind bids</h3>
           <ul>
-            <li>The host chooses an inclusive range of round sizes that allow blind bids. On those rounds, a player (or team representative) chooses to bid before seeing their hand or reveal their cards and bid normally. Nil is not available.</li>
+            <li>The host chooses an inclusive range of round sizes that allow blind bids. On those rounds, a player (or team representative) chooses to bid before seeing their hand or reveal their cards and bid normally.</li>
             <li>If a blind contract is made, its contract points are doubled. If it is missed, the usual penalty applies. Bags are scored normally. A team makes one combined blind-or-normal bid.</li>
             <li>Optional bid tips can show score targets and how many tricks are needed to meet a contract.</li>
           </ul>
@@ -57,7 +57,7 @@ export default function GameRulesDialog({ onClose }) {
         <section>
           <h3>Rounds and online rooms</h3>
           <ul>
-            <li>Scores, bags, and set totals carry across rounds and reset for a new game. Finish early if you like; an unfinished round is not scored. The game also ends after the maximum-card round.</li>
+            <li>Scores, bags, and win totals carry across rounds and reset for a new game. Finish early if you like; an unfinished round is not scored. The game also ends after the maximum-card round.</li>
             <li>Spectators can join an online game to follow scores and played cards, but cannot bid or play and never see private hands.</li>
             <li>After a game, the host can start a rematch in the same room and change teams before play resumes.</li>
           </ul>

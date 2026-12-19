@@ -23,7 +23,7 @@ import TrickStatus from "./TrickStatus.jsx";
 import BidControl from "./BidControl.jsx";
 import { isBidHandHidden } from "./bidVisibility.js";
 import GameRulesDialog from "./GameRulesDialog.jsx";
-import { getAlternatingSeatGridPosition } from "./seatLayout.js";
+import { getAlternatingSeatGridPosition, getGroupTableLayout, getGroupSeatPosition } from "./seatLayout.js";
 import { readRoomSession, saveRoomSession } from "./roomSession.js";
 
 const SUITS = ["♣", "♦", "♥", "♠"];
@@ -888,7 +888,10 @@ function App() {
                     : "Individual scoring for 2–3 players. Teams are available from 4 players."}
                 </p>
               )}
-              <p className="rule-mode-note">Blind bids are available in the selected round-size range. A successful blind contract scores double; a missed contract uses normal scoring.</p>
+              <div className="blind-bid-setup">
+                <h3>Blind bid · Double score</h3>
+                <p>Set a bid without seeing the cards. A successful contract scores double. As host, choose below which round sizes allow this option.</p>
+              </div>
               <label className="bid-help-toggle">
                 <input type="checkbox" checked={bidHelpEnabled}
                   onChange={event => setBidHelpEnabled(event.target.checked)} />
@@ -918,7 +921,7 @@ function App() {
                   </span>
                 </label>
                 <label className="setting-control">
-                  <span>Blind bids from</span>
+                  <span>Allow blind bids from</span>
                   <span className="select-wrap">
                     <select value={effectiveBlindBidFrom} onChange={(event) => setBlindBidFromCards(Number(event.target.value))}>
                       {Array.from({ length: maxCards - effectiveStartingCards + 1 }, (_, index) => {
@@ -930,7 +933,7 @@ function App() {
                   </span>
                 </label>
                 <label className="setting-control">
-                  <span>Blind bids through</span>
+                  <span>Allow blind bids through</span>
                   <span className="select-wrap">
                     <select value={effectiveBlindBidThrough} onChange={(event) => setBlindBidThroughCards(Number(event.target.value))}>
                       {Array.from({ length: maxCards - effectiveBlindBidFrom + 1 }, (_, index) => {
@@ -988,6 +991,7 @@ function App() {
     : null;
   const winner = game.phase === "trickComplete" ? game.players[game.lastWinner] : null;
   const scoreEntries = getScoreEntries(game);
+  const groupLayout = game.players.length > 4 ? getGroupTableLayout(game.players.length) : null;
   const playedSets = getRoundPlayedSets(game);
   const playedCardCount = playedSets.reduce((total, set) => total + set.cards.length, 0);
 
@@ -1116,7 +1120,11 @@ function App() {
                 </div>
               )}
               {game.players.length >= 8 && <TrickStatus game={game} />}
-              <div className={`felt-table${game.players.length > 4 ? " group-table" : ""}${game.players.length === 4 ? " four-player-table" : ""}`}>
+              {groupLayout && <p className="table-navigation-hint">Seats run clockwise. Scroll the table on smaller screens to see every player.</p>}
+              <div className={groupLayout ? "group-table-viewport" : undefined} tabIndex={groupLayout ? 0 : undefined}
+                role={groupLayout ? "region" : undefined} aria-label={groupLayout ? "Scrollable game table" : undefined}>
+              <div className={`felt-table${game.players.length > 4 ? " group-table" : ""}${game.players.length === 4 ? " four-player-table" : ""}`}
+                style={groupLayout ? { "--table-columns": groupLayout.columns, "--table-rows": groupLayout.rows } : undefined}>
                 <div className="table-glow" />
                 <div className={`table-center${game.players.length > 4 ? " group-table-center" : ""}`}>
                   <span>♠</span>
@@ -1128,7 +1136,7 @@ function App() {
                     <>
                       <ol
                         className="current-trick-cards"
-                        aria-label={`Cards played in set ${game.trickNumber}`}
+                        aria-label={`Cards played in trick ${game.trickNumber}`}
                         tabIndex={0}
                       >
                         {game.trick.map(({ playerIndex, card }) => (
@@ -1156,7 +1164,7 @@ function App() {
                       game.phase === "bidding" && index === game.bidIndex;
                     const gridPosition = getAlternatingSeatGridPosition(index);
                     const seatPosition = game.players.length > 4
-                      ? getSeatPosition(index, game.players.length, 42, 39)
+                      ? getGroupSeatPosition(index, game.players.length)
                       : game.players.length === 4 && game.teams.length > 0
                         ? { ...getSeatPosition(index, game.players.length), ...gridPosition }
                         : getSeatPosition(index, game.players.length);
@@ -1182,10 +1190,10 @@ function App() {
                                 : player.bid === null ? "—" : player.bid}
                             </span>
                             <span className="seat-win-counts">
-                              <span className="seat-tag" title={`${player.name}'s sets won this game`}>
+                              <span className="seat-tag" title={`${player.name}'s wins this game`}>
                                 Wins {player.setsWon ?? 0}
                               </span>
-                              {team && <span className="seat-tag" title={`${team.name}'s total sets won this game`}>
+                              {team && <span className="seat-tag" title={`${team.name}'s total wins this game`}>
                                 Team wins {team.setsWon ?? 0}
                               </span>}
                             </span>
@@ -1210,6 +1218,7 @@ function App() {
                   })}
                 </div>
               </div>
+              </div>
               <section className="action-panel">
                 {game.phase === "bidding" && (
                   <div className="action-box">
@@ -1221,7 +1230,7 @@ function App() {
                           icon="◉"
                           title={`Pass to ${activePlayer.name}`}
                           detail={game.teams.length
-                              ? `Your team submits one combined bid, up to ${game.roundCards} sets.`
+                              ? `Your team submits one combined bid, up to ${game.roundCards} tricks.`
                               : "Choose a bid before viewing your hand."}
                         />
                         <BidControl
@@ -1318,7 +1327,7 @@ function App() {
               <section className="trick-history" aria-labelledby="trick-history-title">
                 <div className="trick-history-heading">
                   <div>
-                    <h2 id="trick-history-title">Set history</h2>
+                    <h2 id="trick-history-title">Trick history</h2>
                     <span>{game.trickHistory?.length ?? 0} completed this round</span>
                   </div>
                   {game.players.length <= 4 && <button type="button" className="text-button round-cards-open" onClick={() => setShowRoundCards(true)}>
@@ -1330,7 +1339,7 @@ function App() {
                     {[...game.trickHistory].reverse().map((entry) => (
                       <li className="trick-history-entry" key={`${entry.roundNumber}-${entry.setNumber}`}>
                         <div className="trick-history-result">
-                          <strong>Round {entry.roundNumber} · Set {entry.setNumber}</strong>
+                          <strong>Round {entry.roundNumber} · Trick {entry.setNumber}</strong>
                           <span>{entry.winnerName} won</span>
                         </div>
                         <ol className="trick-sequence" aria-label={`Cards played in round ${entry.roundNumber}, set ${entry.setNumber}`}>
@@ -1348,7 +1357,7 @@ function App() {
                       </li>
                     ))}
                   </ol>
-                  : <p className="trick-history-empty">Completed sets from this round will appear here in play order.</p>}
+                  : <p className="trick-history-empty">Completed tricks from this round will appear here in play order.</p>}
               </section>
             </section>
           </div>

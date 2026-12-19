@@ -12,7 +12,7 @@ The HTTP and WebSocket integration tests open local listening sockets, so the te
 
 ## Verified on 2026-12-18
 
-Latest release run: all 184 tests passed, including unit, rendered-component, HTTP, and real WebSocket integration tests, with no failures or skipped tests. The production build and `git diff --check` passed. Run this subset without opening listening sockets:
+Latest release run: all 192 tests passed, including unit, rendered-component, HTTP, and real WebSocket integration tests, with no failures or skipped tests. The production build and `git diff --check` passed. Run this subset without opening listening sockets:
 
 ```sh
 node --test --experimental-test-coverage src/*.test.js server/roomService.test.js server/roomStore.test.js
@@ -20,7 +20,7 @@ node --test --experimental-test-coverage src/*.test.js server/roomService.test.j
 
 The preceding 160-test unit/render subset measured 98.88% line coverage, 89.36% branch coverage, and 97.30% function coverage in the loaded JavaScript modules. Those percentages exclude the HTTP server, static-file serving module, and JSX source. The new trick summary JSX is exercised separately through static React rendering tests.
 
-The full HTTP/WebSocket suite was rerun successfully before this release. Interactive browser verification of the latest UI changes remains outstanding.
+The full HTTP/WebSocket suite was rerun successfully before this release. The 16-player team setup and table were also checked in the browser. Automated seating checks cover every supported large table size, and rendered tests cover the simplified team score history. Narrow-screen visual checks remain outstanding.
 
 Test suite scope:
 
