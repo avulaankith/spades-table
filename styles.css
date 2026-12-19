@@ -235,6 +235,14 @@ main { flex: 1; width: min(1480px, calc(100% - 64px)); margin: 0 auto; }
 .action-actions { display: flex; align-items: center; gap: 7px; }
 .bid-select { background: #151e1b; border: 1px solid #435149; color: var(--ink); border-radius: 4px; height: 48px; padding: 0 7px; }
 .bid-controls { display: grid; justify-items: end; gap: 8px; min-width: 0; }
+.bid-amount-label { display: flex; align-items: center; gap: 12px; color: var(--ink); }
+.blind-bid-option { max-width: 420px; padding: 14px; border: 1px solid #577347; border-radius: 8px; background: #1c3027; text-align: left; }
+.blind-bid-option > strong { color: var(--green); }
+.blind-bid-option p, .blind-bid-note { color: #bac8be; font-size: .8125rem; line-height: 1.5; }
+.blind-bid-option p { margin: 8px 0 12px; }
+.blind-bid-option .primary-button { white-space: normal; height: auto; min-height: 44px; }
+.blind-bid-option button:disabled { opacity: .55; cursor: not-allowed; }
+.blind-bid-option .blind-bid-unavailable { margin-bottom: 0; }
 .comeback-bid-action { display: grid; justify-items: end; gap: 4px; max-width: 100%; }
 .comeback-bid-action .text-button { white-space: normal; }
 .comeback-bid-action span { color: var(--muted); font-size: .75rem; }

@@ -20,6 +20,8 @@ import FinalScorecard from "./FinalScorecard.jsx";
 import RoundScoreHistory, { RoundScoresDialog } from "./RoundScoreHistory.jsx";
 import RoundCardViewer from "./RoundCardViewer.jsx";
 import TrickStatus from "./TrickStatus.jsx";
+import BidControl from "./BidControl.jsx";
+import { isBidHandHidden } from "./bidVisibility.js";
 import GameRulesDialog from "./GameRulesDialog.jsx";
 import { getAlternatingSeatGridPosition } from "./seatLayout.js";
 import { readRoomSession, saveRoomSession } from "./roomSession.js";
@@ -977,12 +979,7 @@ function App() {
   const isSpectator = Boolean(room?.spectator);
   const isMyTurn = !room || !isSpectator && activeIndex === room.seatIndex;
   const handPlayer = isSpectator ? null : room ? game.players[room.seatIndex] : activePlayer;
-  const handTeam = handPlayer && game.teams[handPlayer.teamIndex];
-  const handRevealed = game.teams.length
-    ? game.bidRevealedTeamIndex === handPlayer?.teamIndex
-    : game.bidReveal;
-  const hideHandForBlindChoice = game.phase === "bidding" && blindBidAvailable && !handRevealed &&
-    (game.teams.length ? handTeam?.bid === null : isMyTurn);
+  const hideHandForBlindChoice = !isSpectator && isBidHandHidden(game, room ? room.seatIndex : activeIndex);
   const turnPlayer = game.phase === "bidding" || game.phase === "playing" ? activePlayer : null;
   const roundNumber = game.roundIndex;
   const nextRoundCards = Math.min(game.roundCards + 1, game.maxCards);
@@ -1574,41 +1571,6 @@ function ActionInfo({ icon, title, detail }) {
   );
 }
 
-function BidControl({ roundCards, maxBid = roundCards, teamMode, blindBidAvailable, playerName, onBid, handRevealed, onRevealHand }) {
-  const [bid, setBid] = useState(1);
-  const [bidMode, setBidMode] = useState(handRevealed || !blindBidAvailable ? "normal" : null);
-  if (blindBidAvailable && !handRevealed && bidMode === null) {
-    return (
-      <div className="blind-bid-choice">
-        <p>{teamMode ? "Agree on one team bid before viewing this hand." : "Choose before viewing your hand."} A successful blind contract scores double.</p>
-        <button type="button" className="primary-button compact-button" onClick={() => setBidMode("blind")}>Bid without seeing cards</button>
-        <button type="button" className="text-button" onClick={() => { setBidMode("normal"); onRevealHand(); }}>Reveal cards and bid normally</button>
-      </div>
-    );
-  }
-  const minimumBid = 1;
-  return (
-    <div className="bid-controls">
-      {bidMode === "blind" && <span className="blind-bid-note">Cards remain hidden until your bid is locked.</span>}
-      <div className="action-actions">
-        <select
-          className="bid-select"
-          aria-label={`${playerName}'s bid`}
-          value={bid}
-          onChange={(event) => setBid(Number(event.target.value))}
-        >
-          {Array.from({ length: maxBid - minimumBid + 1 }, (_, index) => index + minimumBid).map((value) => (
-            <option value={value} key={value}>{value === 0 ? "No additional bid" : `${value} ${value === 1 ? "trick" : "tricks"}`}</option>
-          ))}
-        </select>
-        <button type="button" className="primary-button compact-button" onClick={() => onBid(bid, bidMode === "blind")}>
-          {bidMode === "blind" ? "Lock blind bid" : "Lock bid"}
-        </button>
-      </div>
-      {bidMode === "blind" && <button type="button" className="text-button" onClick={() => { setBidMode("normal"); onRevealHand(); }}>Reveal cards and switch to normal bid</button>}
-    </div>
-  );
-}
 
 function PlayedCard({ card, winner, showDeck, compact = false }) {
   return (

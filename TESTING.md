@@ -12,7 +12,7 @@ The HTTP and WebSocket integration tests open local listening sockets, so the te
 
 ## Verified on 2026-12-18
 
-Latest release run: all 177 tests passed, including unit, rendered-component, HTTP, and real WebSocket integration tests, with no failures or skipped tests. The production build and `git diff --check` passed. Run this subset without opening listening sockets:
+Latest release run: all 184 tests passed, including unit, rendered-component, HTTP, and real WebSocket integration tests, with no failures or skipped tests. The production build and `git diff --check` passed. Run this subset without opening listening sockets:
 
 ```sh
 node --test --experimental-test-coverage src/*.test.js server/roomService.test.js server/roomStore.test.js
@@ -33,6 +33,8 @@ Test suite scope:
 
 - Current-trick summaries for 8, 10, 12, 14, and 16 players in team and individual modes: high card, trump precedence, duplicate ties, player/team attribution, lead-suit names, empty-trick reset, and completed-set labels. Render tests verify visible text, escaping, red suits, deck labels, and live-region accessibility.
 - Equal team sizes, alternating neighbors including the last/first seat, unique grid positions, every possible starter, and preservation of seat identities and teams on the next deal.
+
+- Blind-bid controls remain visible with explicit double-score wording and an unavailable reason after revealing cards or outside the configured range. Tests cover waiting-player hand visibility and doubled contracts recorded in individual and team score history.
 
 ## Bugs fixed
 
