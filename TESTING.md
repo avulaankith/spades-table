@@ -12,7 +12,7 @@ The HTTP and WebSocket integration tests open local listening sockets, so the te
 
 ## Verified on 2026-12-18
 
-Latest release run: all 177 tests passed, including unit, rendered-component, HTTP, and real WebSocket integration tests, with no failures or skipped tests. The production build and `git diff --check` passed. Run this subset without opening listening sockets:
+Latest release run: all 223 tests passed, including unit, rendered-component, HTTP, and real WebSocket integration tests, with no failures or skipped tests. The production build and `git diff --check` passed. Run this subset without opening listening sockets:
 
 ```sh
 node --test --experimental-test-coverage src/*.test.js server/roomService.test.js server/roomStore.test.js
@@ -20,7 +20,7 @@ node --test --experimental-test-coverage src/*.test.js server/roomService.test.j
 
 The preceding 160-test unit/render subset measured 98.88% line coverage, 89.36% branch coverage, and 97.30% function coverage in the loaded JavaScript modules. Those percentages exclude the HTTP server, static-file serving module, and JSX source. The new trick summary JSX is exercised separately through static React rendering tests.
 
-The full HTTP/WebSocket suite was rerun successfully before this release. Interactive browser verification of the latest UI changes remains outstanding.
+The full HTTP/WebSocket suite was rerun successfully before this release. The 16-player circular table was checked in browser frames at 360px, 768px, and 1280px widths, including seat detail selection, standard bidding, and enabled blind-bid controls. These are responsive viewport checks, not tests on physical iOS devices. Automated checks cover circular spacing, host mode settings, inclusive round boundaries, and generated player/spectator invitations reaching the correct server role.
 
 Test suite scope:
 
@@ -34,6 +34,8 @@ Test suite scope:
 - Current-trick summaries for 8, 10, 12, 14, and 16 players in team and individual modes: high card, trump precedence, duplicate ties, player/team attribution, lead-suit names, empty-trick reset, and completed-set labels. Render tests verify visible text, escaping, red suits, deck labels, and live-region accessibility.
 - Equal team sizes, alternating neighbors including the last/first seat, unique grid positions, every possible starter, and preservation of seat identities and teams on the next deal.
 
+- Blind-bid controls remain visible with explicit double-score wording and an unavailable reason after revealing cards or outside the configured range. Tests cover waiting-player hand visibility and doubled contracts recorded in individual and team score history.
+
 ## Bugs fixed
 
 - Game actions could cross phase boundaries: bidding during play or playing during bidding/trick completion could alter state. The server now checks action phases; the UI uses tested pure transition functions that also reject wrong phases, invalid bids, and wrong turns.
@@ -43,3 +45,11 @@ Test suite scope:
 ## Remaining verification limits
 
 Interactive UI testing of the latest changes has not been completed. React event wiring, responsive layouts, real canvas rendering, native share/clipboard/print dialogs, and multi-tab browser flows have not been exercised by this suite. Heartbeat termination and several uncommon error branches are also not fully covered. Passing tests and high coverage do not establish that every function or possible bug has been tested.
+
+## Resource and mobile checks
+
+- A 360px browser viewport verified the fixed mobile toolbar and one-tap bid navigation. The toolbar shows turn, lead suit, high card, player and team while keeping Table, Bid/My cards, and Scores reachable. This is not a physical-device Safari test.
+- Build-time Brotli compresses the current JS/CSS from approximately 283 KB to 78 KB. HTTP tests cover gzip/Brotli negotiation, explicit disabled encodings, missing compressed variants, cache headers, HEAD, and 304 responses.
+- A burst of 500 pending checkpoint updates produces one write with the latest state. Tests also cover updates during IO, write failures/retry, atomic persistence, and private file permissions.
+- Local in-process simulation: 20 rooms, 320 players, 80 spectators, 4,600 messages; about 20.4 MiB RSS and 6.7 MiB heap. Socket sends were simulated and this excludes actual network/TLS queues, disk IO, long-running histories, and Render runtime overhead. It is not a production capacity guarantee.
+- Slow WebSocket connections are terminated when queued output exceeds 2 MB, allowing normal player reconnection instead of unbounded memory growth.

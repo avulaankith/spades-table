@@ -69,6 +69,7 @@ export function freshGame(names, deckCount, teamNames = [], startingCards = 3, f
     firstPlayer,
     teams,
     bidHelpEnabled: Boolean(options.bidHelpEnabled),
+    blindBidEnabled: options.blindBidEnabled !== false,
     blindBidFromCards: options.blindBidFromCards ?? startingCards,
     blindBidThroughCards: options.blindBidThroughCards ?? maxCards,
     scoreHistory: []

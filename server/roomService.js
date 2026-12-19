@@ -35,7 +35,10 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
   const connections = new Map();
 
   function send(socket, message) {
-    if (socket?.readyState === 1) socket.send(JSON.stringify(message));
+    if (socket?.readyState !== 1) return;
+    // A stalled mobile connection must not accumulate unbounded snapshots.
+    if (socket.bufferedAmount > 2_000_000) { socket.terminate?.(); return; }
+    socket.send(JSON.stringify(message));
   }
 
   function createCode() {
@@ -95,15 +98,19 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
         ...(seatIndex === room.hostIndex && seat.socket === resumedSocket ? { hostGame: room.game } : {})
       });
     });
-    room.spectators.forEach((spectator) => send(spectator.socket, {
-      type: "roomState",
-      room: publicRoom,
-      seatIndex: null,
-      isHost: false,
-      spectator: true,
-      resumeToken: null,
-      game: room.game ? privateGame(room.game, null) : null
-    }));
+    if (room.spectators.length) {
+      const spectatorState = {
+        type: "roomState", room: publicRoom, seatIndex: null, isHost: false,
+        spectator: true, resumeToken: null,
+        game: room.game ? privateGame(room.game, null) : null
+      };
+      const serialized = JSON.stringify(spectatorState);
+      room.spectators.forEach(({ socket }) => {
+        if (socket?.readyState !== 1) return;
+        if (socket.bufferedAmount > 2_000_000) { socket.terminate?.(); return; }
+        socket.send(serialized);
+      });
+    }
   }
 
   function fail(socket, message) {
@@ -133,6 +140,8 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
     const playerCount = Number(settings.playerCount);
     const deckCount = Number(settings.deckCount);
     const startingCards = Number(settings.startingCards);
+    if (settings.blindBidEnabled !== undefined && typeof settings.blindBidEnabled !== "boolean") return fail(socket, "Choose standard or blind bidding.");
+    const blindBidEnabled = settings.blindBidEnabled !== false;
     const blindBidFromCards = Number(settings.blindBidFromCards ?? startingCards);
     const blindBidThroughCards = Number(settings.blindBidThroughCards ?? Math.floor((52 * deckCount) / playerCount));
     const maxCards = Math.floor((52 * deckCount) / playerCount);
@@ -169,7 +178,7 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
       spectators: [],
       settings: {
         playerCount, deckCount, startingCards, teamNames,
-        blindBidFromCards, blindBidThroughCards,
+        blindBidEnabled, blindBidFromCards, blindBidThroughCards,
         bidHelpEnabled: Boolean(settings.bidHelpEnabled)
       },
       status: "lobby",
@@ -235,7 +244,7 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
       return fail(socket, "A blind bid must be at least one set.");
     }
     if (action.type === "bid" && action.blindBid &&
-        (room.game.roundCards < room.settings.blindBidFromCards ||
+        (room.settings.blindBidEnabled === false || room.game.roundCards < room.settings.blindBidFromCards ||
          room.game.roundCards > room.settings.blindBidThroughCards)) {
       return fail(socket, "Blind bids are not available in this round.");
     }

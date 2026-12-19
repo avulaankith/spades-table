@@ -825,3 +825,59 @@ test("invalid room settings and unsupported messages return errors", () => {
     assert.equal(socket.messages.at(-1).type, "error");
   }
 });
+
+test('room creation preserves standard bidding and rejects blind actions server-side', () => {
+  const service = createRoomService(); const host = createSocket(); const guest = createSocket();
+  service.handleMessage(host, {type:'createRoom',hostName:'Host',settings:{playerCount:2,deckCount:1,startingCards:3,teamNames:[],blindBidEnabled:false,blindBidFromCards:4,blindBidThroughCards:6}});
+  const room = host.messages.at(-1).room;
+  assert.equal(room.settings.blindBidEnabled, false);
+  service.handleMessage(guest, {type:'joinRoom',code:room.code,name:'Guest'});
+  service.handleMessage(host, {type:'sync',game:{phase:'bidding',bidIndex:1,roundCards:4,teams:[],players:[{name:'Host',hand:[]},{name:'Guest',hand:[]}]}});
+  service.handleMessage(guest,{type:'action',action:{type:'bid',bid:1,blindBid:true}});
+  assert.equal(guest.messages.at(-1).type, 'error');
+  service.handleMessage(guest,{type:'action',action:{type:'bid',bid:1,blindBid:false}});
+  assert.equal(host.messages.at(-1).type, 'playerAction');
+});
+
+test('generated invitations join a player seat or spectator view according to role', async () => {
+  const { createInviteLink } = await import('../src/inviteLink.js');
+  const service = createRoomService(); const host = createSocket();
+  service.handleMessage(host, {type:'createRoom',hostName:'Host',settings:{playerCount:2,deckCount:1,startingCards:3,teamNames:[]}});
+  const code = host.messages.at(-1).room.code;
+  for (const spectator of [true, false]) {
+    const url = new URL(createInviteLink('https://example.com/?spectator=1',code,spectator));
+    const socket = createSocket();
+    service.handleMessage(socket,{type:'joinRoom',code:url.searchParams.get('room'),name:spectator?'Watcher':'Player',spectator:url.searchParams.get('spectator')==='1'});
+    const message=socket.messages.at(-1);
+    assert.equal(message.type,'roomState');
+    assert.equal(Boolean(message.spectator),spectator);
+    assert.equal(message.seatIndex,spectator ? null : 1);
+  }
+});
+
+test('blind-enabled rooms enforce both range boundaries for remote bids', () => {
+  const service = createRoomService(); const host = createSocket(); const guest = createSocket();
+  service.handleMessage(host, {type:'createRoom',hostName:'Host',settings:{playerCount:2,deckCount:1,startingCards:3,teamNames:[],blindBidEnabled:true,blindBidFromCards:4,blindBidThroughCards:6}});
+  service.handleMessage(guest, {type:'joinRoom',code:host.messages.at(-1).room.code,name:'Guest'});
+  for (const roundCards of [3,4,6,7]) {
+    service.handleMessage(host, {type:'sync',game:{phase:'bidding',bidIndex:1,roundCards,teams:[],players:[{name:'Host',hand:[]},{name:'Guest',hand:[]}]}});
+    service.handleMessage(guest,{type:'action',action:{type:'bid',bid:1,blindBid:true}});
+    if (roundCards === 4 || roundCards === 6) assert.equal(host.messages.at(-1).type, 'playerAction');
+    else assert.equal(guest.messages.at(-1).type, 'error');
+  }
+});
+test('room bidding mode rejects non-boolean settings', () => {
+  const service = createRoomService(); const host = createSocket();
+  service.handleMessage(host, {type:'createRoom',hostName:'Host',settings:{playerCount:2,deckCount:1,startingCards:3,teamNames:[],blindBidEnabled:'false'}});
+  assert.equal(host.messages.at(-1).type, 'error');
+});
+
+test('stalled sockets are disconnected before more snapshots can grow the send queue', () => {
+  const service=createRoomService();const host=createSocket();const guest=createSocket();
+  createTwoPlayerRoom(service,host,guest);
+  let terminated=false;host.bufferedAmount=2_000_001;host.terminate=()=>{terminated=true;};
+  const previous=host.messages.length;
+  service.handleMessage(guest,{type:'renamePlayer',playerIndex:1,name:'Renamed'});
+  assert.equal(terminated,true); assert.equal(host.messages.length,previous);
+  assert.equal(guest.messages.at(-1).room.players[1].name,'Renamed');
+});

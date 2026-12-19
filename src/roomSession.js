@@ -1,6 +1,7 @@
 const SESSION_KEY = "spades-room-session";
 
-export function readRoomSession(storage, inviteCode = "") {
+export function readRoomSession(storage, inviteCode = "", spectator = false) {
+  if (spectator) return null;
   try {
     const session = JSON.parse(storage.getItem(SESSION_KEY));
     if (!session || typeof session.code !== "string" ||
