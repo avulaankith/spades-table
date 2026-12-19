@@ -12,6 +12,7 @@ import {
   getBidHelp,
   getMaxBidForPlayer,
   isBlindBidAllowed,
+  usesIndividualTeamBids,
   winningPlayer
 } from "./gameLogic.js";
 
@@ -26,7 +27,6 @@ import { blindBidRuleLabel } from "./blindBidRules.js";
 import { createInviteLink } from "./inviteLink.js";
 import { reconnectDelay } from "./reconnectDelay.js";
 import GameRulesDialog from "./GameRulesDialog.jsx";
-import { getAlternatingSeatGridPosition } from "./seatLayout.js";
 import { readRoomSession, saveRoomSession } from "./roomSession.js";
 
 const SUITS = ["♣", "♦", "♥", "♠"];
@@ -37,6 +37,27 @@ const PLAYER_COUNTS = [2, 3, 4, 6, 8, 10, 12, 14, 16];
 function normalizeRoomCode(value) {
   const inviteCode = value.match(/[?&]room=([^&#\s]+)/i)?.[1];
   return (inviteCode ?? value).replace(/[^a-z\d]/gi, "").toUpperCase().slice(0, 6);
+}
+
+function getTrickCardPosition(index, count) {
+  const manyPlayers = count >= 6;
+  const innerRing = manyPlayers && index % 2 === 1;
+  const ringSlot = manyPlayers ? Math.floor(index / 2) : index;
+  const ringCount = manyPlayers ? count / 2 : count;
+  const angle = 2 * Math.PI * (ringSlot + (innerRing ? 0.5 : 0)) / ringCount - Math.PI / 2;
+  const radius = count >= 14
+    ? innerRing ? [22, 16] : [32, 28]
+    : count >= 10
+      ? innerRing ? [22, 15] : [28, 32]
+      : count === 8
+        ? innerRing ? [18.5, 11.5] : [26, 14]
+        : count === 6
+          ? innerRing ? [16, 20.5] : [23, 14]
+          : [19, 11];
+  return {
+    left: `${50 + Math.cos(angle) * radius[0]}%`,
+    top: `${50 + Math.sin(angle) * radius[1]}%`
+  };
 }
 
 function compareDrawCards(first, second) {
@@ -1129,7 +1150,7 @@ function App() {
                       ? `${game.teams.length
                         ? (usesIndividualTeamBids(game) ? game.players : game.teams).filter(entry => entry.bid !== null).length
                         : game.players.filter(player => player.bid !== null).length} bids placed`
-                      : `${game.trick.length} cards played`}</span>
+                      : `${game.trick.length} ${game.trick.length === 1 ? "card" : "cards"} played`}</span>
                     {room?.spectators?.length > 0 && <span>{room.spectators.length} watching</span>}
                   </div>
                   <button type="button" className="text-button round-cards-open" onClick={() => setShowRoundCards(true)}>
@@ -1138,36 +1159,30 @@ function App() {
                 </div>
               )}
               {game.players.length >= 8 && <TrickStatus game={game} />}
-              <div className={`felt-table${game.players.length > 4 ? " group-table" : ""}${game.players.length === 4 ? " four-player-table" : ""}`}>
+              <div className={`felt-table group-table${game.players.length >= 6 && game.players.length <= 8 ? " medium-group-table" : ""}${game.players.length === 8 ? " eight-player-table" : ""}${game.players.length >= 10 ? " dense-group-table" : ""}${game.players.length >= 14 ? " crowded-group-table" : ""}`}>
                 <div className="table-glow" />
-                <div className={`table-center${game.players.length > 4 ? " group-table-center" : ""}`}>
+                <div className={`table-center${game.players.length > 4 ? " group-table-center" : ""}${game.trick.length > 0 ? " is-trick-active" : ""}`}>
                   <span>♠</span>
                   <strong>{game.phase === "bidding" ? "PLACE YOUR BIDS"
                     : game.phase === "playing" ? `${game.trick.length} / ${game.players.length} CARDS`
                       : game.phase === "trickComplete" ? `${winner?.name} WINS`
                         : isGameEnd ? "FINAL SCORES" : "ROUND COMPLETE"}</strong>
-                  {game.players.length > 4 && game.trick.length > 0 && (
-                    <>
-                      <ol
-                        className="current-trick-cards"
-                        aria-label={`Cards played in set ${game.trickNumber}`}
-                        tabIndex={0}
-                      >
-                        {game.trick.map(({ playerIndex, card }) => (
-                          <li key={`${playerIndex}-${card.id}`}>
-                            <span title={game.players[playerIndex].name}>{game.players[playerIndex].name}</span>
-                            <PlayedCard
-                              card={card}
-                              winner={playerIndex === highCardPlayerIndex}
-                              showDeck={game.deckCount > 1}
-                              compact
-                            />
-                          </li>
-                        ))}
-                      </ol>
-                    </>
-                  )}
                 </div>
+                {game.trick.map(({ playerIndex, card }) => (
+                  <div
+                    key={`${playerIndex}-${card.id}`}
+                    className="trick-play-card"
+                    style={getTrickCardPosition(playerIndex, game.players.length)}
+                    aria-label={`${game.players[playerIndex].name}${game.teams.length > 0 ? `, ${game.teams[game.players[playerIndex].teamIndex]?.name}` : ""} played ${card.rank} of ${suitName(card.suit)}${playerIndex === highCardPlayerIndex ? ", currently winning" : ""}`}
+                  >
+                    <PlayedCard
+                      card={card}
+                      winner={playerIndex === highCardPlayerIndex}
+                      showDeck={game.deckCount > 1}
+                      compact
+                    />
+                  </div>
+                ))}
                 <div className="table-seats" role="region" aria-label="Player seats around the table">
                   {game.players.map((player, index) => {
                     const playIndex = game.trick.findIndex((entry) => entry.playerIndex === index);
@@ -1177,21 +1192,29 @@ function App() {
                     const hasBid = contract.bid !== null && contract.bid !== undefined;
                     const isTurn = game.phase === "playing" && index === game.turn ||
                       game.phase === "bidding" && index === game.bidIndex;
-                    const gridPosition = getAlternatingSeatGridPosition(index);
-                    const seatPosition = game.players.length > 4
-                      ? getSeatPosition(index, game.players.length, 42, 39)
-                      : game.players.length === 4 && game.teams.length > 0
-                        ? { ...getSeatPosition(index, game.players.length), ...gridPosition }
-                        : getSeatPosition(index, game.players.length);
+                    const seatRadiusX = game.players.length >= 14 ? 43
+                      : game.players.length >= 10 ? 42
+                        : game.players.length === 8 ? 40.7
+                          : game.players.length === 6 ? 40
+                            : game.players.length > 4 ? 39 : 37;
+                    const seatRadiusY = game.players.length >= 14 ? 42
+                      : game.players.length >= 10 ? 40
+                        : game.players.length >= 6 ? 39 : 33;
+                    const seatPosition = getSeatPosition(
+                      index,
+                      game.players.length,
+                      seatRadiusX,
+                      seatRadiusY
+                    );
                     return (
                       <div
                         key={index}
-                        className={`player-seat${isTurn ? " active" : ""}`}
+                        className={`player-seat${isTurn ? " active" : ""}${team ? ` team-seat-${player.teamIndex}` : ""}`}
                         style={seatPosition}
                         aria-current={isTurn ? "true" : undefined}
                       >
                         <div className="seat-details">
-                          <span className="seat-name" title={player.name}>{game.players.length > 4 && <b className="seat-number">{index + 1}. </b>}{player.name}{room?.seatIndex === index ? " (you)" : ""}</span>
+                          <span className="seat-name" title={player.name}>{game.players.length > 4 && game.players.length < 10 && <b className="seat-number">{index + 1}. </b>}{player.name}{room?.seatIndex === index ? " (you)" : ""}</span>
                           {room && !room.players[index]?.connected && <span className="seat-tag">Computer{room.players[index]?.computer ? "" : " · covering"}</span>}
                           {game.teams.length > 0 && <span className={`seat-team team-${player.teamIndex}`}>{game.teams[player.teamIndex]?.name}</span>}
                           <span className="seat-tags" aria-label={`${player.name}: bid ${
@@ -1203,10 +1226,10 @@ function App() {
                             {team && usesIndividualTeamBids(game) && <span className="seat-tag">Team bid {team.bid ?? "—"}</span>}
                             <span className="seat-win-counts">
                               <span className="seat-tag" title={`${player.name}'s sets won this game`}>
-                                Wins {player.setsWon ?? 0}
+                                {game.players.length >= 8 ? `W ${player.setsWon ?? 0}` : `Wins ${player.setsWon ?? 0}`}
                               </span>
                               {team && <span className="seat-tag" title={`${team.name}'s total sets won this game`}>
-                                Team wins {team.setsWon ?? 0}
+                                {game.players.length >= 8 ? `T ${team.setsWon ?? 0}` : `Team wins ${team.setsWon ?? 0}`}
                               </span>}
                             </span>
                             {contract.blindBid && <span className="seat-tag">Blind ×2</span>}
@@ -1218,11 +1241,6 @@ function App() {
                                   : game.phase === "playing" ? "Waiting" : "Ready"}
                           </span>}
                         </div>
-                        {game.players.length > 4
-                          ? null
-                          : played
-                          ? <PlayedCard card={played.card} winner={game.trick.length === game.players.length && index === game.lastWinner} showDeck={game.deckCount > 1} />
-                          : <span className="seat-card-slot" aria-label="Waiting for card">·</span>}
                       </div>
                     );
                   })}
