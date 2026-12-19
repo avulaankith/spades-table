@@ -21,7 +21,7 @@ export default function RoundCardViewer({ sets, playerCount, deckCount, onClose 
       <div className="round-card-dialog-heading">
         <div>
           <h2 id="round-card-dialog-title">Cards played this round</h2>
-          <p>{cardCount} cards across {sets.length} {sets.length === 1 ? "trick" : "tricks"}. Cards are shown in play order.</p>
+          <p>{cardCount} cards across {sets.length} {sets.length === 1 ? "set" : "sets"}. Cards are shown in play order.</p>
         </div>
         <button type="button" autoFocus className="text-button" onClick={onClose}>Close</button>
       </div>
@@ -30,10 +30,10 @@ export default function RoundCardViewer({ sets, playerCount, deckCount, onClose 
           {sets.map(set => (
             <section className="round-card-set" key={`${set.roundNumber}-${set.setNumber}`}>
               <div className="round-card-set-heading">
-                <h3>Trick {set.setNumber}</h3>
+                <h3>Set {set.setNumber}</h3>
                 <span>{set.inProgress ? "In progress" : `${set.winnerName} won`} · {set.cards.length} of {playerCount} cards</span>
               </div>
-              <ol className="round-card-grid" aria-label={`Cards played in trick ${set.setNumber}`}>
+              <ol className="round-card-grid" aria-label={`Cards played in set ${set.setNumber}`}>
                 {set.cards.map(({ playerName, card }, index) => (
                   <li className="round-play-card" key={`${set.setNumber}-${card.id ?? index}-${index}`}>
                     <span className="round-play-card-player">{playerName}</span>
@@ -48,7 +48,7 @@ export default function RoundCardViewer({ sets, playerCount, deckCount, onClose 
           ))}
         </div>
       ) : (
-        <p className="trick-history-empty">Cards will appear here as players play each trick.</p>
+        <p className="trick-history-empty">Cards will appear here as players play each set.</p>
       )}
     </dialog>,
     document.body

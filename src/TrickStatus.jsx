@@ -7,7 +7,7 @@ export default function TrickStatus({ game }) {
   return (
     <section className="trick-status" aria-label="Current trick" role="status" aria-live="polite" aria-atomic="true">
       <div className="trick-status-suit">
-        <span className="trick-status-label">{status.complete ? "Suit led" : "Running suit · Suit to follow"}</span>
+        <span className="trick-status-label">{status.complete ? "Suit led" : "Suit to follow"}</span>
         <strong>
           {status.leadSuit
             ? <><span className={isRed(status.leadSuit) ? "red" : ""}>{status.leadSuit}</span> {status.leadSuitName}</>

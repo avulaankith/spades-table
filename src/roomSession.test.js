@@ -35,9 +35,3 @@ test("blocked storage and malformed sessions do not break room setup", () => {
     assert.equal(readRoomSession({ getItem: () => value }), null);
   }
 });
-
-test('spectator invites never automatically restore a saved player seat', () => {
-  const storage = {getItem:()=>JSON.stringify({code:'ABC234',resumeToken:'saved-seat',isHost:true})};
-  assert.equal(readRoomSession(storage,'ABC234',true),null);
-  assert.equal(readRoomSession(storage,'ABC234',false).isHost,true);
-});

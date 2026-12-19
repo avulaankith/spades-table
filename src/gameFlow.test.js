@@ -77,7 +77,7 @@ test("team contracts are submitted once, and blind bids obey the configured roun
   assert.strictEqual(applyBid(outsideRange, 1, true), outsideRange);
   assert.equal(applyBid(outsideRange, 1).players[0].bid, 1);
 
-  const base = freshGame(["A", "B", "C", "D", "E", "F", "G", "H"], 1, ["AC", "BD"], 5);
+  const base = freshGame(["A", "B", "C", "D"], 1, ["AC", "BD"], 5);
   assert.strictEqual(applyBid(base, 0, true), base);
   const first = applyBid(base, 3, true);
   assert.equal(first.teams[0].bid, 3);

@@ -1,5 +1,4 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { promises as fs } from "node:fs";
 import { dirname } from "node:path";
 
 // Use a mounted persistent disk in production. The file includes private hands
@@ -15,12 +14,6 @@ export function createRoomStore(path) {
         if (error.code === "ENOENT") return [];
         throw error;
       }
-    },
-    async saveAsync(rooms) {
-      await fs.mkdir(dirname(path), { recursive: true, mode: 0o700 });
-      const temporary = `${path}.tmp`;
-      await fs.writeFile(temporary, JSON.stringify(rooms), { mode: 0o600 });
-      await fs.rename(temporary, path);
     },
     save(rooms) {
       mkdirSync(dirname(path), { recursive: true, mode: 0o700 });

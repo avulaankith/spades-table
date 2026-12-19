@@ -1,7 +1,3 @@
-export function usesIndividualTeamBids(game) {
-  return Boolean(game?.teams?.length && game.players.length >= 4 && game.players.length <= 6);
-}
-
 function bagResult(previousBags, bagsAdded) {
   // Older saved games kept cumulative bags after charging their penalties.
   // Retain only their remainder so those penalties are not charged twice.
@@ -27,9 +23,7 @@ function teamRoundResult(team, members) {
   let contractPoints = 0;
   const contractOvertricks = Math.max(0, tricks - bid);
   if (bid > 0 && tricks >= bid) {
-    contractPoints = team.blindBidTotal !== undefined
-      ? (bid + team.blindBidTotal) * 10
-      : bid * 10 * ((team.blindBid || members.some(player => player.blindBid)) ? 2 : 1);
+    contractPoints = bid * 10 * ((team.blindBid || members.some(player => player.blindBid)) ? 2 : 1);
   } else if (bid > 0) {
     contractPoints = -bid * 10;
   }
@@ -72,7 +66,6 @@ export function completeRound(game) {
       return {
         bid: team.bid ?? members.reduce((total, player) => total + (player.bid || 0), 0),
         tricks: members.reduce((total, player) => total + player.tricks, 0),
-        ...(team.blindBidTotal !== undefined ? { blindBidTotal: team.blindBidTotal } : {}),
         blindBid: Boolean(team.blindBid || members.some(player => player.blindBid))
       };
     })
@@ -197,7 +190,6 @@ export function getMaxBidForPlayer(game, playerIndex) {
 }
 
 export function isBlindBidAllowed(game) {
-  if (game.blindBidEnabled === false) return false;
   const fromCards = game.blindBidFromCards ?? game.startingCards ?? 1;
   const throughCards = game.blindBidThroughCards ?? game.maxCards ?? game.roundCards;
   return game.roundCards >= fromCards && game.roundCards <= throughCards;
@@ -263,7 +255,9 @@ export function getBidHelp(game, playerIndex) {
   const pointsToLead = Math.max(0, opponentScore - ownScore + 1);
   const contractToTie = Math.ceil(pointsToTie / 10);
   const contractToLead = Math.ceil(pointsToLead / 10);
-  const teamCommittedBid = usesIndividualTeamBids(game) ? (ownEntry?.bid ?? 0) - (player.bid ?? 0) : 0;
+  const teamCommittedBid = teamMode
+    ? 0
+    : 0;
   const currentContractBid = teamMode
     ? ownEntry?.bid ?? game.players.filter(member => member.teamIndex === player.teamIndex)
       .reduce((total, member) => total + (member.bid || 0), 0)
@@ -323,28 +317,19 @@ export function applyBid(current, bid, blindBid = false, requestedPlayer = null)
   if (bid > getMaxBidForPlayer(current, current.bidIndex)) return current;
   const next = structuredClone(current);
   const player = next.players[next.bidIndex];
-  const individualTeamBids = usesIndividualTeamBids(next);
-  if (next.teams.length && !individualTeamBids) {
+  if (next.teams.length) {
     const team = next.teams[player.teamIndex];
     if (team.bid !== null && team.bid !== undefined) return current;
     team.bid = bid;
     team.blindBid = blindBid;
     team.bidSubmittedBy = next.bidIndex;
   } else {
-    if (player.bid !== null) return current;
     player.bid = bid;
     player.blindBid = blindBid;
-    if (individualTeamBids) {
-      const team = next.teams[player.teamIndex];
-      const members = next.players.filter(member => member.teamIndex === player.teamIndex);
-      team.bid = members.reduce((total, member) => total + (member.bid ?? 0), 0);
-      team.blindBidTotal = members.reduce((total, member) => total + (member.blindBid ? member.bid : 0), 0);
-      team.blindBid = team.blindBidTotal > 0;
-    }
   }
   next.bidReveal = false;
   next.bidRevealedTeamIndex = null;
-  const allBidsSubmitted = next.teams.length && !individualTeamBids
+  const allBidsSubmitted = next.teams.length
     ? next.teams.every(team => team.bid !== null && team.bid !== undefined)
     : next.players.every(player => player.bid !== null);
   if (allBidsSubmitted) {
@@ -352,7 +337,7 @@ export function applyBid(current, bid, blindBid = false, requestedPlayer = null)
     next.turn = (next.dealer + 1) % next.players.length;
   } else {
     let nextBidder = (next.bidIndex + 1) % next.players.length;
-    const hasSubmitted = index => next.teams.length && !individualTeamBids
+    const hasSubmitted = index => next.teams.length
       ? next.teams[next.players[index].teamIndex].bid !== null &&
         next.teams[next.players[index].teamIndex].bid !== undefined
       : next.players[index].bid !== null;
@@ -395,18 +380,4 @@ export function applyPlayCard(current, cardId, requestedPlayer = null) {
     next.turn = (next.turn + 1) % next.players.length;
   }
   return next;
-}
-
-export function advanceCompletedTrick(game) {
-  if (!game || game.phase !== 'trickComplete') return game;
-  if (game.players.every(player => player.hand.length === 0)) return completeRound(game);
-  return {
-    ...game,
-    phase: 'playing',
-    turn: game.lastWinner,
-    trickNumber: game.trickNumber + 1,
-    trick: [],
-    leadSuit: null,
-    lastWinner: null
-  };
 }
