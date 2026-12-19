@@ -12,7 +12,7 @@ The HTTP and WebSocket integration tests open local listening sockets, so the te
 
 ## Verified on 2026-12-18
 
-Latest release run: all 235 tests passed, including unit, rendered-component, HTTP, and real WebSocket integration tests, with no failures or skipped tests. The production build and `git diff --check` passed. Run this subset without opening listening sockets:
+Latest release run: all 243 tests passed, including unit, rendered-component, HTTP, and real WebSocket integration tests, with no failures or skipped tests. The production build and `git diff --check` passed. Run this subset without opening listening sockets:
 
 ```sh
 node --test --experimental-test-coverage src/*.test.js server/roomService.test.js server/roomStore.test.js
@@ -67,3 +67,5 @@ Interactive UI testing of the latest changes has not been completed. React event
 - Compared the earlier b752840 table markup and styles and restored rectangular perimeter seats around a felt table, retaining the score center. Played cards now sit directly on the felt inside the perimeter seats, with no separate tray.
 - Geometry tests cover all supported player counts, checking clockwise seat placement, alternate team neighbors including wraparound, table bounds, and non-overlapping 104×100 seat boxes at the minimum table dimensions.
 - Full 16-player individual and team rounds independently verify out-of-turn bid/play rejection, exactly 48 plays in a three-card round, clockwise turns, the trick winner leading next, blind contract multipliers, carried bags, 50-point bag penalties, round history, and player/team win totals.
+
+- Four- and six-player team games require every individual bid, sum contributions, preserve independent blind decisions, and score mixed normal/blind contributions with shared bag penalties. Eight-player team games retain one contract per team. Online forwarding accepts a teammate’s contribution after another member has bid.

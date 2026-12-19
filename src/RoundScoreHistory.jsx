@@ -25,7 +25,7 @@ export default function RoundScoreHistory({ game }) {
           <header><strong>{entry.name}</strong><span className={entry.points < 0 ? 'round-loss' : 'round-gain'}>{entry.points > 0 ? '+' : ''}{entry.points}</span></header>
           <p className="round-result-total">Total {entry.score} <small>was {entry.previousScore ?? entry.score - entry.points}</small></p>
           <dl>
-            <div><dt>Bid</dt><dd>{entry.bid ?? '—'}{entry.blindBid ? ' ×2' : ''}</dd></div>
+            <div><dt>Bid</dt><dd>{entry.bid ?? '—'}{entry.blindBid ? entry.blindBidTotal !== undefined ? ` (${entry.blindBidTotal} blind ×2)` : ' ×2' : ''}</dd></div>
             <div><dt>Wins</dt><dd>{entry.tricks ?? '—'}</dd></div>
             <div><dt>Bags added</dt><dd>{entry.bagsAdded ?? '—'}</dd></div>
             <div><dt>Bags left</dt><dd>{entry.bags ?? '—'}</dd></div>

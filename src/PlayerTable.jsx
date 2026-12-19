@@ -1,3 +1,4 @@
+import { usesIndividualTeamBids } from "./gameLogic.js";
 import { useRef } from 'react';
 import { getTrickStatus } from './trickStatus.js';
 import { getTableSeatLayout, getTableSeatPosition } from './seatLayout.js';
@@ -42,7 +43,7 @@ export default function PlayerTable({ game, room }) {
             })}</ol> : <div className="tabletop-empty"><span aria-hidden="true">♠</span><p>{bidding ? 'Cards will be played here' : `${player?.name ?? 'The winner'} leads the next trick`}</p></div>}
           </section>
           {game.players.map((seat, index) => {
-            const team = game.teams[seat.teamIndex], play = plays.get(index), contract = team ?? seat;
+            const team = game.teams[seat.teamIndex], play = plays.get(index), contract = usesIndividualTeamBids(game) ? seat : team ?? seat;
             const active = turn === index, high = status?.playerIndex === index;
             return <article key={index} ref={active ? activeSeat : undefined} tabIndex={-1}
               className={`table-seat-box${active ? ' active' : ''}${high ? ' high-card' : ''}`}
@@ -50,7 +51,7 @@ export default function PlayerTable({ game, room }) {
               aria-label={`Seat ${index + 1}: ${seat.name}${team ? ` · ${team.name}` : ''}`}>
               <strong className="table-seat-name" title={seat.name}>{index + 1}. {seat.name}{room?.seatIndex === index ? ' (you)' : ''}</strong>
               {team && <span className={`table-seat-team team-${seat.teamIndex}`} title={team.name}>{team.name}</span>}
-              <strong>Bid {contract.bid ?? '—'}{contract.blindBid ? ' ×2' : ''}</strong>
+              <strong>Bid {contract.bid ?? '—'}{contract.blindBid ? ' ×2' : ''}{team && usesIndividualTeamBids(game) ? ` · Team ${team.bid ?? '—'}` : ''}</strong>
               <span title="Player wins · Team wins">Wins {seat.setsWon ?? 0}{team ? ` · Team ${team.setsWon ?? 0}` : ''}</span>
               <small className={high ? 'table-seat-high' : ''}>{room && !room.players[index]?.connected ? 'Computer covering' : play ? `${high ? 'High ' : ''}${play.card.rank}${play.card.suit}` : active ? bidding ? 'Bid turn' : 'Play turn' : 'Waiting'}</small>
             </article>;

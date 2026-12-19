@@ -45,3 +45,11 @@ test('advancing the final trick scores the round once and unrelated phases stay 
   game.phase='trickComplete';game.players.forEach(p=>{p.hand=[];p.bid=1;p.tricks=0;});game.teams.forEach(t=>t.bid=1);
   const next=advanceCompletedTrick(game);assert.equal(next.phase,'roundEnd');assert.equal(next.scoreHistory.length,1);assert.equal(advanceCompletedTrick(next),next);
 });
+
+test('small team seats show personal bids and the combined team total', () => {
+  const game=freshGame(['A','B','C','D'],1,['AC','BD'],5);
+  game.players[0].bid=2;game.players[2].bid=1;game.teams[0].bid=3;
+  const html=render(game);
+  assert.match(html,/Bid 2 · Team 3/);
+  assert.match(html,/Bid 1 · Team 3/);
+});
