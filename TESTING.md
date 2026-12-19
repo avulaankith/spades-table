@@ -12,7 +12,7 @@ The HTTP and WebSocket integration tests open local listening sockets, so the te
 
 ## Verified on 2026-12-18
 
-Latest release run: all 224 tests passed, including unit, rendered-component, HTTP, and real WebSocket integration tests, with no failures or skipped tests. The production build and `git diff --check` passed. Run this subset without opening listening sockets:
+Latest release run: all 235 tests passed, including unit, rendered-component, HTTP, and real WebSocket integration tests, with no failures or skipped tests. The production build and `git diff --check` passed. Run this subset without opening listening sockets:
 
 ```sh
 node --test --experimental-test-coverage src/*.test.js server/roomService.test.js server/roomStore.test.js
@@ -61,3 +61,9 @@ Interactive UI testing of the latest changes has not been completed. React event
 - Replaced obsolete circular-geometry tests with square-grid adjacency and alternating-team checks for all supported player counts.
 - Team/individual statistics tests cover made contracts despite negative scores caused by bags, misses, blind contracts, penalties, cumulative wins, and empty history. Round-view tests cover latest-round selection, earlier-round options, team/player result cards, and empty history.
 - The latest interactive visual check was interrupted by concurrent browser use; no new physical-device verification is claimed for this update.
+
+## Restored felt-table verification
+
+- Compared the earlier b752840 table markup and styles and restored rectangular perimeter seats around a felt table, retaining the new score center and readable played-card tray.
+- Geometry tests cover all supported player counts, checking clockwise seat placement, alternate team neighbors including wraparound, table bounds, and non-overlapping 104×100 seat boxes at the minimum table dimensions.
+- Full 16-player individual and team rounds independently verify out-of-turn bid/play rejection, exactly 48 plays in a three-card round, clockwise turns, the trick winner leading next, blind contract multipliers, carried bags, 50-point bag penalties, round history, and player/team win totals.

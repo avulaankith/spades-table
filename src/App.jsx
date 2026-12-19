@@ -1082,7 +1082,7 @@ function App() {
                 </div>
               )}
               <TrickStatus game={game} />
-              <p className="table-navigation-hint">Each player’s card appears in their seat. Highlighted cards are currently winning.</p>
+              <p className="table-navigation-hint">One player at a time, clockwise around the table. The highlighted card is currently winning.</p>
               <PlayerTable game={game} room={room} />
               <section className="action-panel" id="turn-controls" tabIndex={-1}>
                 {game.phase === "bidding" && (

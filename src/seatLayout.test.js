@@ -16,3 +16,19 @@ for (const count of [2,3,4,6,8,10,12,14,16]) {
     });
   });
 }
+
+for (const count of [2,3,4,6,8,10,12,14,16]) {
+  test(`${count} felt-table seats follow clockwise order, alternate teams, and do not overlap`, async()=>{
+    const {getTableSeatLayout,getTableSeatPosition}=await import('./seatLayout.js');
+    const {width,height}=getTableSeatLayout(count);
+    const seats=Array.from({length:count},(_,i)=>{
+      const p=getTableSeatPosition(i,count);return {x:parseFloat(p.left)*width/100,y:parseFloat(p.top)*height/100};
+    });
+    seats.forEach((seat,i)=>{
+      assert.ok(seat.x>=52 && seat.x<=width-52);assert.ok(seat.y>=50 && seat.y<=height-50);
+      if(count%2===0) assert.notEqual(i%2,((i+1)%count)%2);
+      seats.slice(i+1).forEach(other=>assert.ok(Math.abs(seat.x-other.x)>=104 || Math.abs(seat.y-other.y)>=100,`overlap at seat ${i+1}`));
+      if(i<count-1){const next=seats[i+1];const cross=(seat.x-width/2)*(next.y-height/2)-(seat.y-height/2)*(next.x-width/2);assert.ok(cross>=-0.00001);}
+    });
+  });
+}
