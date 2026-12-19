@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { scoreIndividualRound, scoreTeamRound } from "./gameLogic.js";
 import { freshGame, dealRound } from "./gameSetup.js";
-import { getAlternatingSeatGridPosition } from "./seatLayout.js";
+import { getSquareSeatPosition } from "./seatLayout.js";
 
 function expectedScore(bid, tricks, priorBags, blindBid) {
   const pending = priorBags + Math.max(0, tricks - bid);
@@ -46,7 +46,7 @@ for (const count of [4, 6, 8, 10, 12, 14, 16]) {
       const grid = new Set();
       game.players.forEach((player, index) => {
         assert.notEqual(player.teamIndex, game.players[(index + 1) % count].teamIndex);
-        const position = getAlternatingSeatGridPosition(index);
+        const position = getSquareSeatPosition(index, count >= 8 ? 4 : 2);
         grid.add(`${position.gridRow}:${position.gridColumn}`);
       });
       assert.equal(grid.size, count);

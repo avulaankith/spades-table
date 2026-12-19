@@ -382,3 +382,17 @@ export function applyPlayCard(current, cardId, requestedPlayer = null) {
   }
   return next;
 }
+
+export function advanceCompletedTrick(game) {
+  if (!game || game.phase !== 'trickComplete') return game;
+  if (game.players.every(player => player.hand.length === 0)) return completeRound(game);
+  return {
+    ...game,
+    phase: 'playing',
+    turn: game.lastWinner,
+    trickNumber: game.trickNumber + 1,
+    trick: [],
+    leadSuit: null,
+    lastWinner: null
+  };
+}

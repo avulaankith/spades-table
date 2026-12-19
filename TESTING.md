@@ -12,7 +12,7 @@ The HTTP and WebSocket integration tests open local listening sockets, so the te
 
 ## Verified on 2026-12-18
 
-Latest release run: all 223 tests passed, including unit, rendered-component, HTTP, and real WebSocket integration tests, with no failures or skipped tests. The production build and `git diff --check` passed. Run this subset without opening listening sockets:
+Latest release run: all 224 tests passed, including unit, rendered-component, HTTP, and real WebSocket integration tests, with no failures or skipped tests. The production build and `git diff --check` passed. Run this subset without opening listening sockets:
 
 ```sh
 node --test --experimental-test-coverage src/*.test.js server/roomService.test.js server/roomStore.test.js
@@ -53,3 +53,11 @@ Interactive UI testing of the latest changes has not been completed. React event
 - A burst of 500 pending checkpoint updates produces one write with the latest state. Tests also cover updates during IO, write failures/retry, atomic persistence, and private file permissions.
 - Local in-process simulation: 20 rooms, 320 players, 80 spectators, 4,600 messages; about 20.4 MiB RSS and 6.7 MiB heap. Socket sends were simulated and this excludes actual network/TLS queues, disk IO, long-running histories, and Render runtime overhead. It is not a production capacity guarantee.
 - Slow WebSocket connections are terminated when queued output exceeds 2 MB, allowing normal player reconnection instead of unbounded memory growth.
+
+## Square table and score-center update
+
+- Rendered all 16 played cards in separate rectangular seats, each with its owner and team. Partial-trick tests verify unplayed hands are not exposed.
+- Regression tests verify that advancing a completed trick clears all old cards, lead suit, and winner; the first new card establishes fresh suit/player/team information. Final tricks score exactly once.
+- Replaced obsolete circular-geometry tests with square-grid adjacency and alternating-team checks for all supported player counts.
+- Team/individual statistics tests cover made contracts despite negative scores caused by bags, misses, blind contracts, penalties, cumulative wins, and empty history. Round-view tests cover latest-round selection, earlier-round options, team/player result cards, and empty history.
+- The latest interactive visual check was interrupted by concurrent browser use; no new physical-device verification is claimed for this update.
