@@ -1141,6 +1141,17 @@ function App() {
               <div className="table-meta">
                 <span>{game.phase === "bidding" ? "BIDDING" : isRoundEnd || isGameEnd ? "ROUND COMPLETE" : `TRICK ${game.trickNumber} OF ${game.roundCards}`}</span>
                 <span className="trump-label"><span>♠</span> SPADES ARE TRUMP</span>
+                {game.phase === "playing" && (
+                  <span
+                    className="current-trick-suit"
+                    role="status"
+                    aria-label={game.leadSuit ? `Follow ${suitName(game.leadSuit)} if possible` : "Lead any suit"}
+                  >
+                    {game.leadSuit
+                      ? <>FOLLOW <strong className={isRed(game.leadSuit) ? "red" : ""}>{game.leadSuit}</strong> {suitName(game.leadSuit)}</>
+                      : "LEAD ANY SUIT"}
+                  </span>
+                )}
               </div>
               {game.players.length > 4 && (
                 <div className="group-table-heading">
