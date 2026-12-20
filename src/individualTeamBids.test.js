@@ -66,6 +66,21 @@ for (const made of [true,false]) {
   });
 }
 
+test('a blind zero contribution does not double a teammate’s normal bid', () => {
+  let game = freshGame(['A','B','C','D'],1,['AC','BD'],3);
+  game = applyBid(game,0,true);
+  game = applyBid(game,1);
+  game = applyBid(game,2);
+  game = applyBid(game,1);
+  assert.equal(game.teams[0].blindBid,true);
+  assert.equal(game.teams[0].blindBidTotal,0);
+  game.players[2].tricks=2;
+  game.phase='trickComplete';
+  const scored=completeRound(game);
+  assert.equal(scored.teams[0].score,20);
+  assert.equal(scored.scoreHistory[0].entries[0].blindBid,true);
+});
+
 test('larger team games and individual games retain their bidding mode',()=>{
   let large=freshGame(Array.from({length:8},(_,i)=>`P${i}`),1,['A','B'],3);
   assert.equal(usesIndividualTeamBids(large),false);

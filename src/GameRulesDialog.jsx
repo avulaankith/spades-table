@@ -42,7 +42,7 @@ export default function GameRulesDialog({ onClose }) {
           <ul>
             <li>With 2–3 players, scoring is individual. From 4 players, choose individual scoring or two equal teams seated in alternating order.</li>
             <li>A successful bid earns 10 points per bid trick. A missed bid loses 10 points per bid trick. Tricks above the bid earn no points; each is one bag.</li>
-            <li>You may bid zero normally. It earns no contract points; any tricks above the bid count as bags. There is no separate nil bonus or penalty.</li>
+            <li>You may bid zero normally or blind. It earns no contract points; any tricks above the bid count as bags. There is no separate nil bonus or penalty.</li>
             <li>In 4- and 6-player team games, each player bids and the bids add up to the team contract. In larger team games, one teammate bids for the team. Each bid can be from zero to the cards dealt to each player. Every teammate’s tricks count toward the contract.</li>
             <li>Every 5 bags costs 50 points and removes those 5 bags. Remaining bags carry forward, as do scores. For example, 7 bags cause a 50-point penalty and leave 2 bags.</li>
           </ul>
@@ -51,7 +51,7 @@ export default function GameRulesDialog({ onClose }) {
           <h3>Blind bids</h3>
           <ul>
             <li>The host chooses standard play or enables blind bids when creating the room. If enabled, the host chooses the first and last round that allow blind bids. On those rounds, a player (or team representative) chooses to bid before seeing their hand or reveal their cards and bid normally.</li>
-            <li>Blind bids must be positive. If a blind contract is made, its blind contract points are doubled. If it is missed, the usual penalty applies. Bags are scored normally.</li>
+            <li>If a blind contract is made, its blind contract points are doubled. If it is missed, the usual penalty applies. A blind zero still earns zero contract points. Bags are scored normally.</li>
             <li>Optional bid tips can show score targets and how many tricks are needed to meet a contract.</li>
           </ul>
         </section>

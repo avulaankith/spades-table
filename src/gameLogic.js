@@ -319,7 +319,7 @@ export function applyBid(current, bid, blindBid = false, requestedPlayer = null)
   if (!current || current.phase !== "bidding" || !Number.isInteger(bid) ||
       bid < 0 ||
       requestedPlayer !== null && current.bidIndex !== requestedPlayer) return current;
-  if (blindBid && (bid < 1 || !isBlindBidAllowed(current))) return current;
+  if (blindBid && !isBlindBidAllowed(current)) return current;
   if (bid > getMaxBidForPlayer(current, current.bidIndex)) return current;
   const next = structuredClone(current);
   const player = next.players[next.bidIndex];
@@ -339,7 +339,7 @@ export function applyBid(current, bid, blindBid = false, requestedPlayer = null)
       const members = next.players.filter(member => member.teamIndex === player.teamIndex);
       team.bid = members.reduce((total, member) => total + (member.bid ?? 0), 0);
       team.blindBidTotal = members.reduce((total, member) => total + (member.blindBid ? member.bid : 0), 0);
-      team.blindBid = team.blindBidTotal > 0;
+      team.blindBid = members.some(member => member.blindBid);
     }
   }
   next.bidReveal = false;

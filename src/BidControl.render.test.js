@@ -35,6 +35,13 @@ test("zero remains available when it is the only allowed bid", () => {
   assert.match(html, /<option value="0" selected="">/);
 });
 
+test("a blind zero bid is available and explains its scoring", () => {
+  const html = render({ maxBid: 0 });
+  assert.match(html, /<option value="0" selected="">/);
+  assert.match(html, /A blind zero bid earns no contract points/);
+  assert.doesNotMatch(html, /disabled/);
+});
+
 test("unavailable blind bids stay visible with a reason and a normal-bid action", () => {
   const revealed = render({ handRevealed: true });
   assert.match(revealed, /disabled=""[^>]*>Set bid without seeing cards/);

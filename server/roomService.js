@@ -233,16 +233,12 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
         (action.type === "playCard" && room.game.phase !== "playing")) {
       return fail(socket, "That action is not available in this phase.");
     }
-    const minimumBid = 1;
     if (action.type === "bid" &&
-        (!Number.isInteger(action.bid) || action.bid < minimumBid || action.bid > room.game.roundCards)) {
+        (!Number.isInteger(action.bid) || action.bid < 0 || action.bid > room.game.roundCards)) {
       return fail(socket, "Choose a valid bid.");
     }
     if (action.type === "bid" && action.blindBid !== undefined && typeof action.blindBid !== "boolean") {
       return fail(socket, "Choose a valid bid type.");
-    }
-    if (action.type === "bid" && action.blindBid && action.bid < 1) {
-      return fail(socket, "A blind bid must be at least one set.");
     }
     if (action.type === "bid" && action.blindBid &&
         (room.settings.blindBidEnabled === false || room.game.roundCards < room.settings.blindBidFromCards ||

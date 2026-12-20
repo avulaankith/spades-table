@@ -68,7 +68,7 @@ test("actions reject invalid bids, wrong turns, wrong phases and duplicate card 
 test("team contracts are submitted once, and blind bids obey the configured round range", () => {
   const individual = freshGame(["A", "B"], 1, [], 5);
   assert.equal(applyBid(individual, 0).players[0].bid, 0);
-  assert.strictEqual(applyBid(individual, 0, true), individual);
+  assert.equal(applyBid(individual, 0, true).players[0].blindBid, true);
   assert.equal(applyBid(individual, 2, true).players[0].blindBid, true);
 
   const outsideRange = freshGame(["A", "B"], 1, [], 2, 0, {
@@ -76,10 +76,11 @@ test("team contracts are submitted once, and blind bids obey the configured roun
     blindBidThroughCards: 4
   });
   assert.strictEqual(applyBid(outsideRange, 1, true), outsideRange);
+  assert.strictEqual(applyBid(outsideRange, 0, true), outsideRange);
   assert.equal(applyBid(outsideRange, 1).players[0].bid, 1);
 
   const base = freshGame(["A", "B", "C", "D", "E", "F", "G", "H"], 1, ["AC", "BD"], 5);
-  assert.strictEqual(applyBid(base, 0, true), base);
+  assert.equal(applyBid(base, 0, true).teams[0].blindBid, true);
   const first = applyBid(base, 3, true);
   assert.equal(first.teams[0].bid, 3);
   assert.equal(first.teams[0].blindBid, true);
@@ -90,16 +91,23 @@ test("team contracts are submitted once, and blind bids obey the configured roun
   assert.equal(second.teams[1].bid, 2);
 });
 
-test("zero normal bids advance bidding in individual and team games", () => {
+test("zero blind bids advance bidding and score normally in individual and team games", () => {
   for (const [names, teams] of [
     [["A", "B"], []],
     [["A", "B", "C", "D"], ["AC", "BD"]],
     [["A", "B", "C", "D", "E", "F", "G", "H"], ["ACEG", "BDFH"]]
   ]) {
     let game = freshGame(names, 1, teams, 3);
-    while (game.phase === "bidding") game = applyBid(game, 0);
+    while (game.phase === "bidding") game = applyBid(game, 0, true);
     assert.equal(game.phase, "playing");
     assert.ok((teams.length ? game.teams : game.players).every(entry => entry.bid === 0));
+    assert.ok((teams.length ? game.teams : game.players).every(entry => entry.blindBid));
+    game.players[0].tricks = 1;
+    game.phase = "trickComplete";
+    const result = completeRound(game);
+    assert.equal(result.scoreHistory[0].entries[0].points, 0);
+    assert.equal(result.scoreHistory[0].entries[0].bagsAdded, 1);
+    assert.equal(result.scoreHistory[0].entries[0].blindBid, true);
   }
 });
 

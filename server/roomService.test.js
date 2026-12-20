@@ -130,7 +130,7 @@ test("a host can start the shared draw-to-lead flow", () => {
   assert.ok([0, 1].includes(selected.starterIndex));
 });
 
-test("the server accepts blind bids but rejects Nil and malformed bid types", () => {
+test("the server accepts zero normal and blind bids and rejects invalid bids", () => {
   const service = createRoomService();
   const host = createSocket();
   const guest = createSocket();
@@ -142,8 +142,18 @@ test("the server accepts blind bids but rejects Nil and malformed bid types", ()
       players: [{ teamIndex: 0, hand: [] }, { teamIndex: 1, hand: [] }]
     }
   });
-  service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 0 } });
-  assert.equal(guest.messages.at(-1).type, "error");
+  service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 0, blindBid: false } });
+  assert.deepEqual(host.messages.at(-1), {
+    type: "playerAction", playerIndex: 1, action: { type: "bid", bid: 0, blindBid: false }
+  });
+  service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 0, blindBid: true } });
+  assert.deepEqual(host.messages.at(-1), {
+    type: "playerAction", playerIndex: 1, action: { type: "bid", bid: 0, blindBid: true }
+  });
+  for (const bid of [-1, 1.5, 4, "0"]) {
+    service.handleMessage(guest, { type: "action", action: { type: "bid", bid } });
+    assert.equal(guest.messages.at(-1).type, "error");
+  }
   service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 2, blindBid: "yes" } });
   assert.equal(guest.messages.at(-1).type, "error");
   service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 2, blindBid: true } });
@@ -198,7 +208,8 @@ test("small team games forward each player contribution even when the team alrea
   });
 
   service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 0 } });
-  assert.equal(guest.messages.at(-1).type, "error");
+  assert.equal(host.messages.at(-1).type, "playerAction");
+  assert.equal(host.messages.at(-1).action.bid, 0);
   service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 3 } });
   assert.equal(host.messages.at(-1).type, "playerAction");
   assert.equal(host.messages.at(-1).action.bid, 3);
