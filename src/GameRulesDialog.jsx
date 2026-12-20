@@ -43,7 +43,7 @@ export default function GameRulesDialog({ onClose }) {
             <li>With 2–3 players, scoring is individual. From 4 players, choose individual scoring or two equal teams seated in alternating order.</li>
             <li>A successful bid earns 10 points per bid trick. A missed bid loses 10 points per bid trick. Tricks above the bid earn no points; each is one bag.</li>
             <li>You may bid zero normally or blind. It earns no contract points; any tricks above the bid count as bags. There is no separate nil bonus or penalty.</li>
-            <li>In 4- and 6-player team games, each player bids and the bids add up to the team contract. In larger team games, one teammate bids for the team. Each bid can be from zero to the cards dealt to each player. Every teammate’s tricks count toward the contract.</li>
+            <li>In 4- and 6-player team games, teammates normally bid individually and their bids add up to the team contract. The first teammate may instead place one blind bid for the whole team. Once a teammate bids normally, the team cannot bid blind. In larger team games, one teammate bids for the team. Each bid can be from zero to the cards dealt to each player. Every teammate’s tricks count toward the contract.</li>
             <li>Every 5 bags costs 50 points and removes those 5 bags. Remaining bags carry forward, as do scores. For example, 7 bags cause a 50-point penalty and leave 2 bags.</li>
           </ul>
         </section>

@@ -12,6 +12,7 @@ import {
   getBidHelp,
   getMaxBidForPlayer,
   isBlindBidAllowed,
+  isTeamBlindBidAvailable,
   usesIndividualTeamBids,
   winningPlayer
 } from "./gameLogic.js";
@@ -1019,6 +1020,7 @@ function App() {
   const activePlayer = game.players[activeIndex];
   const maxBid = getMaxBidForPlayer(game, activeIndex);
   const blindBidAvailable = isBlindBidAllowed(game);
+  const teamBlindBidAvailable = isTeamBlindBidAvailable(game, activeIndex);
   const isSpectator = Boolean(room?.spectator);
   const connected = !room || room.status === "playing";
   const isMyTurn = !room || connected && !isSpectator && activeIndex === room.seatIndex;
@@ -1265,7 +1267,7 @@ function App() {
                           icon="◉"
                           title={`Pass to ${activePlayer.name}`}
                           detail={game.teams.length
-                              ? usesIndividualTeamBids(game) ? `Your bid adds to ${game.teams[activePlayer.teamIndex].name}’s total (currently ${game.teams[activePlayer.teamIndex].bid ?? 0}). Everyone bids before play starts.` : `Your team submits one combined bid, up to ${game.roundCards} tricks.`
+                              ? usesIndividualTeamBids(game) ? `A blind bid covers your whole team. Normal bids add to ${game.teams[activePlayer.teamIndex].name}’s total (currently ${game.teams[activePlayer.teamIndex].bid ?? 0}).` : `Your team submits one combined bid, up to ${game.roundCards} tricks.`
                               : blindBidAvailable ? "Choose a blind bid or reveal your hand." : "See your cards and choose your bid."}
                         />
                         <BidControl
@@ -1273,8 +1275,10 @@ function App() {
                           roundCards={game.roundCards}
                           maxBid={maxBid}
                           teamMode={game.teams.length > 0 && !usesIndividualTeamBids(game)}
+                          teamBlindBid={usesIndividualTeamBids(game)}
                           blindBidEnabled={game.blindBidEnabled !== false}
-                          blindBidAvailable={blindBidAvailable}
+                          blindBidAvailable={blindBidAvailable && teamBlindBidAvailable}
+                          blindBidUnavailableReason={blindBidAvailable && !teamBlindBidAvailable ? "Your team has already bid normally; place a normal bid." : undefined}
                           playerName={activePlayer.name}
                           handRevealed={game.teams.length && !usesIndividualTeamBids(game)
                             ? game.bidRevealedTeamIndex === activePlayer.teamIndex

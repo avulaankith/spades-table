@@ -2,6 +2,17 @@ export function usesIndividualTeamBids(game) {
   return Boolean(game?.teams?.length && [4, 6].includes(game.players.length));
 }
 
+export function isTeamBlindBidAvailable(game, playerIndex) {
+  if (!usesIndividualTeamBids(game)) return true;
+  const team = game.teams[game.players[playerIndex].teamIndex];
+  return team.bid == null;
+}
+
+export function hasTeamBlindBid(game, teamIndex) {
+  const team = game.teams[teamIndex];
+  return usesIndividualTeamBids(game) && team.blindBid && Number.isInteger(team.bidSubmittedBy);
+}
+
 function bagResult(previousBags, bagsAdded) {
   // Older saved games kept cumulative bags after charging their penalties.
   // Retain only their remainder so those penalties are not charged twice.
@@ -319,11 +330,12 @@ export function applyBid(current, bid, blindBid = false, requestedPlayer = null)
   if (!current || current.phase !== "bidding" || !Number.isInteger(bid) ||
       bid < 0 ||
       requestedPlayer !== null && current.bidIndex !== requestedPlayer) return current;
-  if (blindBid && !isBlindBidAllowed(current)) return current;
+  if (blindBid && (!isBlindBidAllowed(current) || !isTeamBlindBidAvailable(current, current.bidIndex))) return current;
   if (bid > getMaxBidForPlayer(current, current.bidIndex)) return current;
   const next = structuredClone(current);
   const player = next.players[next.bidIndex];
   const individualTeamBids = usesIndividualTeamBids(next);
+  if (individualTeamBids && hasTeamBlindBid(next, player.teamIndex)) return current;
   if (next.teams.length && !individualTeamBids) {
     const team = next.teams[player.teamIndex];
     if (team.bid !== null && team.bid !== undefined) return current;
@@ -340,22 +352,21 @@ export function applyBid(current, bid, blindBid = false, requestedPlayer = null)
       team.bid = members.reduce((total, member) => total + (member.bid ?? 0), 0);
       team.blindBidTotal = members.reduce((total, member) => total + (member.blindBid ? member.bid : 0), 0);
       team.blindBid = members.some(member => member.blindBid);
+      if (blindBid) team.bidSubmittedBy = next.bidIndex;
     }
   }
   next.bidReveal = false;
   next.bidRevealedTeamIndex = null;
-  const allBidsSubmitted = next.teams.length && !individualTeamBids
-    ? next.teams.every(team => team.bid !== null && team.bid !== undefined)
-    : next.players.every(player => player.bid !== null);
+  const hasSubmitted = index => next.teams.length && !individualTeamBids
+    ? next.teams[next.players[index].teamIndex].bid != null
+    : next.players[index].bid !== null ||
+      individualTeamBids && hasTeamBlindBid(next, next.players[index].teamIndex);
+  const allBidsSubmitted = next.players.every((_, index) => hasSubmitted(index));
   if (allBidsSubmitted) {
     next.phase = "playing";
     next.turn = (next.dealer + 1) % next.players.length;
   } else {
     let nextBidder = (next.bidIndex + 1) % next.players.length;
-    const hasSubmitted = index => next.teams.length && !individualTeamBids
-      ? next.teams[next.players[index].teamIndex].bid !== null &&
-        next.teams[next.players[index].teamIndex].bid !== undefined
-      : next.players[index].bid !== null;
     while (hasSubmitted(nextBidder)) {
       nextBidder = (nextBidder + 1) % next.players.length;
     }

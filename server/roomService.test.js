@@ -207,12 +207,38 @@ test("small team games forward each player contribution even when the team alrea
     }
   });
 
+  service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 2, blindBid: true } });
+  assert.equal(guest.messages.at(-1).message, "Your team has already placed a bid and cannot bid blind.");
   service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 0 } });
   assert.equal(host.messages.at(-1).type, "playerAction");
   assert.equal(host.messages.at(-1).action.bid, 0);
   service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 3 } });
   assert.equal(host.messages.at(-1).type, "playerAction");
   assert.equal(host.messages.at(-1).action.bid, 3);
+});
+
+test("small team games accept a blind team bid before any teammate bids", () => {
+  const service = createRoomService();
+  const host = createSocket();
+  const guest = createSocket();
+  service.handleMessage(host, {
+    type: "createRoom", hostName: "Host",
+    settings: { playerCount: 4, deckCount: 1, startingCards: 3, teamNames: ["A", "B"] }
+  });
+  const code = host.messages.at(-1).room.code;
+  service.handleMessage(guest, { type: "joinRoom", code, name: "Guest" });
+  service.handleMessage(host, {
+    type: "sync",
+    game: {
+      phase: "bidding", bidIndex: 1, roundCards: 3, teams: [{ bid: null }, { bid: null }],
+      players: [{ teamIndex: 0, bid: null, hand: [] }, { teamIndex: 1, bid: null, hand: [] },
+        { teamIndex: 0, bid: null, hand: [] }, { teamIndex: 1, bid: null, hand: [] }]
+    }
+  });
+  service.handleMessage(guest, { type: "action", action: { type: "bid", bid: 2, blindBid: true } });
+  assert.deepEqual(host.messages.at(-1), {
+    type: "playerAction", playerIndex: 1, action: { type: "bid", bid: 2, blindBid: true }
+  });
 });
 
 test("spectators can join started games and receive no private hands or game actions", () => {

@@ -1,4 +1,4 @@
-import { usesIndividualTeamBids } from "../src/gameLogic.js";
+import { isTeamBlindBidAvailable, usesIndividualTeamBids } from "../src/gameLogic.js";
 import { randomBytes } from "node:crypto";
 import { renameGamePlayer } from "../src/gameLogic.js";
 
@@ -244,6 +244,9 @@ export function createRoomService({ reconnectGraceMs = 2 * 60 * 60_000, initialR
         (room.settings.blindBidEnabled === false || room.game.roundCards < room.settings.blindBidFromCards ||
          room.game.roundCards > room.settings.blindBidThroughCards)) {
       return fail(socket, "Blind bids are not available in this round.");
+    }
+    if (action.type === "bid" && action.blindBid && !isTeamBlindBidAvailable(room.game, connection.seatIndex)) {
+      return fail(socket, "Your team has already placed a bid and cannot bid blind.");
     }
     if (action.type === "bid" && room.game.teams?.length && !usesIndividualTeamBids(room.game)) {
       const team = room.game.teams[room.game.players[connection.seatIndex]?.teamIndex];

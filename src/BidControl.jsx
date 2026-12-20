@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-export default function BidControl({ roundCards, maxBid = roundCards, teamMode, blindBidEnabled = true, blindBidAvailable, playerName, onBid, handRevealed, onRevealHand }) {
+export default function BidControl({ roundCards, maxBid = roundCards, teamMode, teamBlindBid = false, blindBidEnabled = true, blindBidAvailable, blindBidUnavailableReason, playerName, onBid, handRevealed, onRevealHand }) {
   const [bid, setBid] = useState(Math.min(1, maxBid));
   const blindChoiceAvailable = blindBidEnabled && blindBidAvailable && !handRevealed;
   return (
@@ -16,13 +16,14 @@ export default function BidControl({ roundCards, maxBid = roundCards, teamMode, 
       </label>
       {blindBidEnabled && <div className="blind-bid-option">
         <strong>Blind bid · Double score</strong>
+        {teamBlindBid && <p>A blind bid is the whole team&apos;s bid. If a teammate bids normally first, everyone on your team bids normally.</p>}
         <p>{bid === 0 ? "A blind zero bid earns no contract points. Tricks above the bid count as bags." : `Set your bid before seeing the cards. Make your ${bid}-trick contract to earn ${bid * 20} points instead of ${bid * 10}, before bag penalties. A missed bid loses ${bid * 10} points.`}</p>
         <button type="button" className="primary-button compact-button" disabled={!blindChoiceAvailable}
           onClick={() => onBid(bid, true)}>
-          Set bid without seeing cards · ×2
+          {teamBlindBid ? "Set team bid without seeing cards · ×2" : "Set bid without seeing cards · ×2"}
         </button>
         {!blindChoiceAvailable && <p className="blind-bid-unavailable" role="status">
-          {handRevealed ? "Cards already revealed — place a normal bid this turn." : "Blind bids are outside the round range selected for this game."}
+          {blindBidUnavailableReason || (handRevealed ? "Cards already revealed — place a normal bid this turn." : "Blind bids are outside the round range selected for this game.")}
         </p>}
       </div>}
       {blindChoiceAvailable ? (

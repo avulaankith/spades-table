@@ -42,6 +42,19 @@ test("a blind zero bid is available and explains its scoring", () => {
   assert.doesNotMatch(html, /disabled/);
 });
 
+test("small-team blind bidding explains the team contract and why it can be unavailable", () => {
+  const available = render({ teamBlindBid: true });
+  assert.match(available, /A blind bid is the whole team/);
+  assert.match(available, /Set team bid without seeing cards/);
+  const unavailable = render({
+    teamBlindBid: true,
+    blindBidAvailable: false,
+    blindBidUnavailableReason: "Your team has already bid normally; place a normal bid."
+  });
+  assert.match(unavailable, /Your team has already bid normally/);
+  assert.match(unavailable, /Lock normal bid/);
+});
+
 test("unavailable blind bids stay visible with a reason and a normal-bid action", () => {
   const revealed = render({ handRevealed: true });
   assert.match(revealed, /disabled=""[^>]*>Set bid without seeing cards/);
