@@ -17,7 +17,7 @@ export default function BidControl({ roundCards, maxBid = roundCards, teamMode, 
       {blindBidEnabled && <div className="blind-bid-option">
         <strong>Blind bid · Double score</strong>
         {teamBlindBid && <p>A blind bid is the whole team&apos;s bid. If a teammate bids normally first, everyone on your team bids normally.</p>}
-        <p>{bid === 0 ? "A blind zero bid earns no contract points. Tricks above the bid count as bags." : `Set your bid before seeing the cards. Make your ${bid}-trick contract to earn ${bid * 20} points instead of ${bid * 10}, before bag penalties. A missed bid loses ${bid * 10} points.`}</p>
+        <p>{bid === 0 ? "A blind zero bid earns no contract points. Tricks above the bid count as bags." : `Set your bid before seeing the cards. Make your ${bid}-trick contract to earn ${bid * 20} points instead of ${bid * 10}, before bag penalties. A missed bid loses ${bid * 20} points.`}</p>
         <button type="button" className="primary-button compact-button" disabled={!blindChoiceAvailable}
           onClick={() => onBid(bid, true)}>
           {teamBlindBid ? "Set team bid without seeing cards · ×2" : "Set bid without seeing cards · ×2"}

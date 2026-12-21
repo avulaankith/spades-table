@@ -56,9 +56,10 @@ for (const count of [4, 6]) {
     game.players[2].tricks=made ? 3 : 1;
     game.phase='trickComplete';
     const scored=completeRound(game);
-    assert.equal(scored.teams[0].score,made ? -10 : -20);
+    assert.equal(scored.teams[0].score,made ? -10 : -40);
     assert.equal(scored.teams[0].bags,made ? 0 : 4);
     assert.equal(scored.scoreHistory[0].entries[0].bid,2);
+    assert.equal(scored.scoreHistory[0].entries[0].points,made ? -10 : -40);
     assert.equal(scored.scoreHistory[0].entries[0].blindBidTotal,2);
     assert.equal(scored.scoreHistory[0].entries[0].bagsRemoved,made ? 5 : 0);
     const next=dealRound(scored.players,1,9,0,2);

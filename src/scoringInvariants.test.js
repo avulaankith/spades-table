@@ -7,7 +7,7 @@ import { getAlternatingSeatGridPosition } from "./seatLayout.js";
 function expectedScore(bid, tricks, priorBags, blindBid) {
   const pending = priorBags + Math.max(0, tricks - bid);
   const penalty = Math.floor(pending / 5) * 50;
-  return { points: (tricks >= bid ? bid * 10 * (blindBid ? 2 : 1) : -bid * 10) - penalty, bags: pending % 5 };
+  return { points: bid * 10 * (blindBid ? 2 : 1) * (tricks >= bid ? 1 : -1) - penalty, bags: pending % 5 };
 }
 
 test("scoring matches contract and bag rules across positive bids, blind bids and multiple bag penalties", () => {

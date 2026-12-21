@@ -7,7 +7,7 @@ function game() {
   return completeRound({ phase: "trickComplete", roundIndex: 1, roundCards: 4, firstPlayer: 0, teams: [],
     players: [
       { name: "Same", score: -30, bags: 0, bid: 2, tricks: 4, hand: [{ id: "PRIVATE-CARD" }] },
-      { name: "Same", score: 0, bags: 4, bid: 1, tricks: 0, blindBid: true, hand: [] }
+      { name: "Same", score: 10, bags: 4, bid: 1, tricks: 0, blindBid: true, hand: [] }
     ], trickHistory: [{ winnerIndex: 0, winnerName: "Same", cards: [{ playerIndex: 0, playerName: "Same", card: {} }, { playerIndex: 1, playerName: "Same", card: {} }] }]
   });
 }

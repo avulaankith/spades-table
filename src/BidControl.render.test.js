@@ -23,6 +23,7 @@ for (const teamMode of [false, true]) {
     assert.match(html, /Set bid without seeing cards · ×2/);
     assert.match(html, /Double score/);
     assert.match(html, /20 points instead of 10/);
+    assert.match(html, /A missed bid loses 20 points/);
     assert.match(html, /Reveal cards and bid normally/);
     assert.match(html, /<select/);
     assert.match(html, /<option value="0">0 tricks<\/option>/);

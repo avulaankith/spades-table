@@ -51,7 +51,7 @@ export default function GameRulesDialog({ onClose }) {
           <h3>Blind bids</h3>
           <ul>
             <li>The host chooses standard play or enables blind bids when creating the room. If enabled, the host chooses the first and last round that allow blind bids. On those rounds, a player (or team representative) chooses to bid before seeing their hand or reveal their cards and bid normally.</li>
-            <li>If a blind contract is made, its blind contract points are doubled. If it is missed, the usual penalty applies. A blind zero still earns zero contract points. Bags are scored normally.</li>
+            <li>Blind contract points are doubled whether the bid is made or missed. A blind zero still earns zero contract points. Bags are scored normally.</li>
             <li>Optional bid tips can show score targets and how many tricks are needed to meet a contract.</li>
           </ul>
         </section>

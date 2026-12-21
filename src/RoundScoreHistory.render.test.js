@@ -19,7 +19,7 @@ test("restored team history retains bids, wins, blind labels, bag penalties and 
   assert.match(html, />North<.*>South</);
   assert.match(html, /20 → 10/);
   assert.match(html, /0 → -10/);
-  assert.match(html, /Blind · double if made/);
+  assert.match(html, /Blind/);
   assert.match(html, /\+1 \/ 5 \/ 0/);
   assert.match(html, /rowspan="2"/);
 });

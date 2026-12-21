@@ -29,6 +29,7 @@ import { createInviteLink } from "./inviteLink.js";
 import { reconnectDelay } from "./reconnectDelay.js";
 import GameRulesDialog from "./GameRulesDialog.jsx";
 import { readRoomSession, saveRoomSession } from "./roomSession.js";
+import ThemeToggle from "./ThemeToggle.jsx";
 
 const SUITS = ["♣", "♦", "♥", "♠"];
 
@@ -930,7 +931,7 @@ function App() {
                   <label><input type="radio" name="bidding-mode" checked={!blindBidEnabled} onChange={() => setBlindBidEnabled(false)} /><span>Standard play</span></label>
                   <label><input type="radio" name="bidding-mode" checked={blindBidEnabled} onChange={() => setBlindBidEnabled(true)} /><span>Enable blind bids · ×2</span></label>
                 </fieldset>
-                <p>{blindBidEnabled ? "Players may bid before seeing cards during the selected rounds. Successful blind contracts score double; normal bids remain available." : "Players see their cards before bidding. Normal scoring applies."}</p>
+                <p>{blindBidEnabled ? "Players may bid before seeing cards during the selected rounds. Blind contract points and missed-bid penalties are doubled; normal bids remain available." : "Players see their cards before bidding. Normal scoring applies."}</p>
               </div>
               <label className="bid-help-toggle">
                 <input type="checkbox" checked={bidHelpEnabled}
@@ -1117,29 +1118,23 @@ function App() {
                 {scoreEntries.map((entry, index) => (
                   <div className={`score-row${entry.active ? " winner" : ""}`} key={`${entry.name}-${index}`}>
                     <span className={`score-name${entry.active ? " active" : ""}`} title={entry.members.join(", ")}>{entry.name}</span>
-                    <span className="score-value bid-value" title="Combined team bid or individual bid">{entry.bid}</span>
+                    <span className="score-value bid-value" data-label="Bid" title="Combined team bid or individual bid">{entry.bid}</span>
                     <span
                       className="score-value"
+                      data-label="Wins"
                       title="Wins this round"
                     >
                       {entry.tricks}
                     </span>
-                    <span className="score-value" title="Bags carried forward; pending bags are shown during play">{entry.bags}</span>
-                    <span className="score-total" title="Score from completed rounds">{entry.score}</span>
-                    <span className="score-live" title="Completed score; updates when the round is scored">{entry.liveScore ?? "—"}</span>
+                    <span className="score-value" data-label="Bags" title="Bags carried forward; pending bags are shown during play">{entry.bags}</span>
+                    <span className="score-total" data-label="Score" title="Score from completed rounds">{entry.score}</span>
+                    <span className="score-live" data-label="Live" title="Completed score; updates when the round is scored">{entry.liveScore ?? "—"}</span>
                   </div>
                 ))}
               </div>
-              <div className="score-footnote">{game.endedEarly
-                ? "Game ended early. Final scores include completed rounds only."
-                : game.teams.length
-                ? "Teammates share one contract and all their tricks count toward it. Every 5 bags costs 50 points and removes those 5 bags."
-                : "Every 5 bags costs 50 points and removes those 5 bags. Live updates after the round is scored."}</div>
-              <p className="score-footnote">
-                {blindBidRuleLabel(game)}
-              </p>
             </aside>
             <section className="table-area" id="game-table" tabIndex={-1}>
+              <div className="table-main">
               <div className="table-meta">
                 <span>{game.phase === "bidding" ? "BIDDING" : isRoundEnd || isGameEnd ? "ROUND COMPLETE" : `TRICK ${game.trickNumber} OF ${game.roundCards}`}</span>
                 <span className="trump-label"><span>♠</span> SPADES ARE TRUMP</span>
@@ -1169,7 +1164,7 @@ function App() {
                 </div>
               )}
               {game.players.length >= 8 && <TrickStatus game={game} />}
-              <div className={`felt-table group-table${game.players.length >= 6 && game.players.length <= 8 ? " medium-group-table" : ""}${game.players.length === 8 ? " eight-player-table" : ""}${game.players.length >= 10 ? " dense-group-table" : ""}${game.players.length >= 14 ? " crowded-group-table" : ""}`}>
+              <div className={`felt-table group-table${game.players.length <= 4 ? " small-group-table" : ""}${game.players.length >= 6 && game.players.length <= 8 ? " medium-group-table" : ""}${game.players.length === 8 ? " eight-player-table" : ""}${game.players.length >= 10 ? " dense-group-table" : ""}${game.players.length >= 14 ? " crowded-group-table" : ""}`}>
                 <div className="table-glow" />
                 <div className={`table-center${game.players.length > 4 ? " group-table-center" : ""}${game.trick.length > 0 ? " is-trick-active" : ""}`}>
                   <span>♠</span>
@@ -1256,6 +1251,8 @@ function App() {
                   })}
                 </div>
               </div>
+              </div>
+              <div className="hand-side">
               <section className="action-panel">
                 {game.phase === "bidding" && (
                   <div className="action-box">
@@ -1299,7 +1296,7 @@ function App() {
                     ) : isMyTurn ? (
                       <>
                         <ActionInfo icon="♠" title={`Pass to ${activePlayer.name}`} detail={game.trick.length === 0 ? "Lead any card, including a spade." : `Follow ${game.leadSuit}; play any card if you can't follow.`} />
-                        <span className="subtle">Select a card below</span>
+                        <span className="subtle">Select a card from your hand</span>
                       </>
                     ) : (
                       <ActionInfo icon="♠" title={`Waiting for ${activePlayer.name}`} detail="They are choosing a card." />
@@ -1328,12 +1325,6 @@ function App() {
                   </div>
                 )}
               </section>
-              {game.bidHelpEnabled && (
-                <aside className="bid-help" aria-label="Optional bidding and score tips">
-                  <strong>Optional tips</strong>
-                  <ul>{getBidHelp(game, activeIndex).map((tip, index) => <li key={index}>{tip}</li>)}</ul>
-                </aside>
-              )}
               <div className="hand-section">
                 <div className="hand-heading">
                   <span>{isSpectator ? "SPECTATOR VIEW" : `${handPlayer.name.toUpperCase()}'S HAND`}</span>
@@ -1364,6 +1355,13 @@ function App() {
                     })}
                 </div>
               </div>
+              </div>
+              {game.bidHelpEnabled && (
+                <aside className="bid-help" aria-label="Optional bidding and score tips">
+                  <strong>Optional tips</strong>
+                  <ul>{getBidHelp(game, activeIndex).map((tip, index) => <li key={index}>{tip}</li>)}</ul>
+                </aside>
+              )}
               <section className="trick-history" aria-labelledby="trick-history-title">
                 <div className="trick-history-heading">
                   <div>
@@ -1397,6 +1395,14 @@ function App() {
                   : <p className="trick-history-empty">Completed sets from this round will appear here in play order.</p>}
               </section>
             </section>
+            <div className="score-notes">
+              <div className="score-footnote">{game.endedEarly
+                ? "Game ended early. Final scores include completed rounds only."
+                : game.teams.length
+                ? "Teammates share one contract and all their tricks count toward it. Every 5 bags costs 50 points and removes those 5 bags."
+                : "Every 5 bags costs 50 points and removes those 5 bags. Live updates after the round is scored."}</div>
+              <p className="score-footnote">{blindBidRuleLabel(game)}</p>
+            </div>
           </div>
           <RoundScoreHistory game={game} />
         </section>
@@ -1448,6 +1454,7 @@ function Header({ online = false, label, onHome }) {
           <span>spades<span className="brand-light"> table</span></span>
         </a>
         <div className="topbar-right">
+          <ThemeToggle />
           <button type="button" className="text-button rules-trigger" onClick={() => setShowRules(true)}>Rules</button>
           <span className="local-badge"><span /> {label ?? (online ? "ONLINE ROOM" : "PASS & PLAY")}</span>
         </div>

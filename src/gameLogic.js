@@ -26,7 +26,7 @@ function individualRoundResult(player) {
   const result = bagResult(player.bags, bagsAdded);
   if (player.bid === null) return { ...result, points: null };
   const contractPoints = player.tricks < player.bid ? -player.bid * 10 : player.bid * 10;
-  const scoredContractPoints = player.blindBid && player.tricks >= player.bid
+  const scoredContractPoints = player.blindBid
     ? contractPoints * 2
     : contractPoints;
   return { ...result, points: scoredContractPoints - result.bagPenalty };
@@ -37,12 +37,11 @@ function teamRoundResult(team, members) {
   const tricks = members.reduce((total, player) => total + player.tricks, 0);
   let contractPoints = 0;
   const contractOvertricks = Math.max(0, tricks - bid);
-  if (bid > 0 && tricks >= bid) {
-    contractPoints = team.blindBidTotal !== undefined
-      ? (bid + team.blindBidTotal) * 10
-      : bid * 10 * ((team.blindBid || members.some(player => player.blindBid)) ? 2 : 1);
-  } else if (bid > 0) {
-    contractPoints = -bid * 10;
+  if (bid > 0) {
+    const doubledBid = team.blindBidTotal !== undefined
+      ? bid + team.blindBidTotal
+      : bid * ((team.blindBid || members.some(player => player.blindBid)) ? 2 : 1);
+    contractPoints = doubledBid * 10 * (tricks >= bid ? 1 : -1);
   }
   const result = bagResult(team.bags, contractOvertricks);
   return { ...result, points: contractPoints - result.bagPenalty };

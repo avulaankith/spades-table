@@ -232,7 +232,7 @@ test("tricks from a teammate without an additional bid count toward the five-bag
   assert.equal(result.teams[0].bags, 0);
 });
 
-test("blind contracts double successful points, while failed contracts and bags score normally", () => {
+test("blind contracts double both successful points and failed penalties", () => {
   const success = scoreIndividualRound([
     { name: "Player", score: 0, bags: 0, bid: 2, tricks: 2, blindBid: true }
   ])[0];
@@ -240,7 +240,7 @@ test("blind contracts double successful points, while failed contracts and bags 
     { name: "Player", score: 0, bags: 0, bid: 2, tricks: 1, blindBid: true }
   ])[0];
   assert.equal(success.roundPoints, 40);
-  assert.equal(failure.roundPoints, -20);
+  assert.equal(failure.roundPoints, -40);
 
   const teamSuccess = scoreTeamRound([
     { teamIndex: 0, bid: 1, tricks: 1, blindBid: true },
@@ -251,7 +251,17 @@ test("blind contracts double successful points, while failed contracts and bags 
     { teamIndex: 0, bid: 1, tricks: 0 }
   ], [{ name: "Team", score: 0, bags: 0 }]);
   assert.equal(teamSuccess.teams[0].score, 40);
-  assert.equal(teamFailure.teams[0].score, -20);
+  assert.equal(teamFailure.teams[0].score, -40);
+});
+
+test("a legacy mixed team contract doubles only its blind portion on a miss", () => {
+  const members = [
+    { teamIndex: 0, bid: 2, tricks: 1, blindBid: true },
+    { teamIndex: 0, bid: 1, tricks: 0, blindBid: false }
+  ];
+  const { teams } = scoreTeamRound(members, [{ name: "Team", score: 0, bags: 4, bid: 3, blindBidTotal: 2 }]);
+  assert.equal(teams[0].score, -50);
+  assert.equal(teams[0].bags, 4);
 });
 
 test("live individual score stays at the completed score until the round ends", () => {
