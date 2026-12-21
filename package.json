@@ -3,6 +3,17 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "description": "A responsive multiplayer Spades card game for 2-16 players.",
+  "keywords": [
+    "spades",
+    "card-game",
+    "multiplayer",
+    "react",
+    "vite",
+    "nodejs",
+    "websocket",
+    "browser-game"
+  ],
   "scripts": {
     "dev": "node server.js",
     "build": "vite build && node scripts/compress-assets.js",
